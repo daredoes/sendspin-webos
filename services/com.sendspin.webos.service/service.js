@@ -126,6 +126,7 @@ function stopKeepAlive() {
 var SS_REGISTER = 'luna://com.webos.service.tvpower/power/registerScreenSaverRequest';
 var SS_RESPONSE = 'luna://com.webos.service.tvpower/power/responseScreenSaverRequest';
 var SS_TURNON = 'luna://com.webos.service.tvpower/power/turnOnScreen';
+var SS_TURNOFF = 'luna://com.webos.service.tvpower/power/turnOffScreen';
 var SS_CLIENT = 'com.sendspin.webos.service';
 var screenSaverSub = null;
 
@@ -141,7 +142,7 @@ function startScreenSaverGuard() {
       if (p.state === 'Active' && p.timestamp != null) {
         var visualizer = state.visualizerScreensaver && state.status === 'playing';
         service.call(SS_RESPONSE, { clientName: SS_CLIENT, ack: !(state.keepAwake || visualizer), timestamp: p.timestamp }, function () {});
-        if (visualizer) { launchVisualizer(true); }
+        if (visualizer) { startVisualizerScreensaver(); }
       }
     });
     screenSaverSub.on('cancel', function () { screenSaverSub = null; });
@@ -166,6 +167,71 @@ function setVisualizerScreensaver(on) {
   savePersist();
   pushStatus();
   return state.visualizerScreensaver;
+}
+
+/* ------------------------------------------------- screen and foreground app */
+/* A blanked panel stays blank across input and app switches, which strands anyone
+ * without a screen-on button, so turn it back on when the foreground app changes.
+ * The visualizer keeps rendering while blanked or in the background, so freeze it
+ * behind a blanked panel and close it once something else is in front. Freezing
+ * needs the elevated (root) service. */
+var foregroundAppId = null;
+var screenOff = false;
+
+function signalVisualizer(signal) {
+  var pids = [];
+  try { pids = fs.readdirSync('/proc'); } catch (e) {}
+  pids.forEach(function (pid) {
+    if (!/^[0-9]+$/.test(pid)) { return; }
+    try {
+      if (fs.readlinkSync('/proc/' + pid + '/exe').indexOf(VISUALIZER_ID) >= 0) {
+        process.kill(Number(pid), signal);
+        dbg(signal + ' visualizer ' + pid);
+      }
+    } catch (e) {}
+  });
+}
+
+function freezeHiddenVisualizer() {
+  signalVisualizer(screenOff && foregroundAppId === VISUALIZER_ID ? 'SIGSTOP' : 'SIGCONT');
+}
+
+function startForegroundWatch() {
+  try {
+    var sub = service.subscribe('luna://com.webos.applicationManager/getForegroundAppInfo', { subscribe: true });
+    sub.on('response', function (m) {
+      var appId = m && m.payload && m.payload.appId;
+      dbg('foreground ' + JSON.stringify(m && m.payload));
+      if (!appId || appId === foregroundAppId) { return; }
+      var previous = foregroundAppId;
+      foregroundAppId = appId;
+      if (util.shouldWakeScreen(previous, appId, VISUALIZER_ID)) {
+        // Fails harmlessly when the screen is already on.
+        lunaSend(SS_TURNON, {}, function (p) { dbg('wake on ' + appId + ' ' + JSON.stringify(p)); });
+      }
+      freezeHiddenVisualizer();
+      if (previous === VISUALIZER_ID) {
+        lunaSend('luna://com.webos.applicationManager/closeByAppId', { id: VISUALIZER_ID }, function (p) { dbg('visualizer close ' + JSON.stringify(p)); });
+      }
+    });
+    var power = service.subscribe('luna://com.webos.service.tvpower/power/getPowerState', { subscribe: true });
+    power.on('response', function (m) {
+      var st = m && m.payload && m.payload.state;
+      dbg('power ' + JSON.stringify(m && m.payload));
+      if (!st) { return; }
+      screenOff = st === 'Screen Off';
+      freezeHiddenVisualizer();
+    });
+  } catch (e) { dbg('foreground watch failed ' + e); }
+}
+
+// The visualizer as the screensaver: it stays in front so the TV stays awake, with
+// the panel blanked. The delay lets the app finish starting before it is frozen.
+function startVisualizerScreensaver() {
+  launchVisualizer(true);
+  setTimeout(function () {
+    lunaSend(SS_TURNOFF, {}, function (p) { dbg('screen off ' + JSON.stringify(p)); });
+  }, 5000);
 }
 
 /* ---------------------------------------------------------- TV volume mode */
@@ -660,6 +726,7 @@ configHttp.start(CONFIG_HTTP_PORT, {
 startKeepAlive();
 startScreenSaverGuard();
 startTvVolumeWatch();
+startForegroundWatch();
 
 /* Standby suspends the TV: this process freezes and the network drops, but the socket
  * to Music Assistant still looks open until TCP gives up, over a minute after resume.

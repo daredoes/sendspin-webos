@@ -54,7 +54,14 @@ function connectStalled(connected, retryPending, startedMs, nowMs, stallMs) {
   return !connected && !retryPending && nowMs - startedMs > stallMs;
 }
 
+// True when the foreground app (HDMI inputs included) changes to something other
+// than the visualizer. The first report after start is not a change.
+function shouldWakeScreen(prevAppId, appId, visualizerId) {
+  return !!prevAppId && !!appId && appId !== prevAppId && appId !== visualizerId;
+}
+
 module.exports = {
+  shouldWakeScreen: shouldWakeScreen,
   MA_SENDSPIN_PORT: MA_SENDSPIN_PORT,
   resumedFromSuspend: resumedFromSuspend,
   connectStalled: connectStalled,

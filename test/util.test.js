@@ -49,3 +49,12 @@ test('connectStalled flags only an old connect with no socket and no retry', () 
   assert.strictEqual(util.connectStalled(true, false, 0, 31000, 30000), false);
   assert.strictEqual(util.connectStalled(false, true, 0, 31000, 30000), false);
 });
+
+test('shouldWakeScreen flags only a change to a non-visualizer app', () => {
+  assert.strictEqual(util.shouldWakeScreen('hdmi1', 'hdmi2', 'vis'), true);
+  assert.strictEqual(util.shouldWakeScreen('vis', 'hdmi1', 'vis'), true);
+  assert.strictEqual(util.shouldWakeScreen('hdmi1', 'vis', 'vis'), false);
+  assert.strictEqual(util.shouldWakeScreen('hdmi1', 'hdmi1', 'vis'), false);
+  assert.strictEqual(util.shouldWakeScreen(null, 'hdmi1', 'vis'), false);
+  assert.strictEqual(util.shouldWakeScreen('hdmi1', '', 'vis'), false);
+});

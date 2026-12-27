@@ -109,8 +109,11 @@ Install [projectM for webOS](https://github.com/daredoes/projectm-webos) (`com.d
 a native MilkDrop-style visualizer that reacts to whatever the TV plays.
 
 **Visualizer screensaver** (Settings): while music plays, the service blocks the TV screensaver
-and opens projectM in screensaver mode instead. Any key other than the arrows, or a pointer
-click, closes it and returns to the previous input.
+opens projectM in screensaver mode instead, then turns the screen off. Any key other than the
+arrows, or a pointer click, closes it and returns to the previous input.
+
+While the screen is off, the elevated service freezes projectM so it stops using the GPU.
+Switching to another input or app turns the screen back on and closes projectM.
 
 Open it on demand:
 
