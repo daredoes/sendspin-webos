@@ -122,7 +122,7 @@ An empty `host` turns it off. The password is stored in plain text on the TV.
 Install [projectM for webOS](https://github.com/daredoes/projectm-webos) (`com.daredoes.projectm`),
 a native MilkDrop-style visualizer that reacts to whatever the TV plays.
 
-**Visualizer screensaver** (Settings): while music plays, the service blocks the TV screensaver
+**Visualizer screensaver** (Settings): the service blocks the TV screensaver and the no-signal power off,
 opens projectM in screensaver mode instead, then turns the screen off. Any key other than the
 arrows, or a pointer click, closes it and returns to the previous input.
 

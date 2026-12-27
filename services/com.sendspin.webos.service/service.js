@@ -139,10 +139,10 @@ function startScreenSaverGuard() {
     screenSaverSub.on('response', function (m) {
       var p = (m && m.payload) || {};
       // Fired when the TV is about to start its screensaver. Respond before it
-      // times out: veto (ack:false) while keepAwake is on, or while playing with the
-      // visualizer screensaver on (then open the visualizer in its place); else allow.
+      // times out: veto (ack:false) while keepAwake is on, or with the visualizer
+      // screensaver on (then open the visualizer in its place); else allow.
       if (p.state === 'Active' && p.timestamp != null) {
-        var visualizer = state.visualizerScreensaver && state.status === 'playing';
+        var visualizer = state.visualizerScreensaver;
         service.call(SS_RESPONSE, { clientName: SS_CLIENT, ack: !(state.keepAwake || visualizer), timestamp: p.timestamp }, function () {});
         if (visualizer) { startVisualizerScreensaver(); }
       }
@@ -167,6 +167,7 @@ function launchVisualizer(asScreensaver) {
 function setVisualizerScreensaver(on) {
   state.visualizerScreensaver = !!on;
   savePersist();
+  syncNoSignalHold();
   pushStatus();
   return state.visualizerScreensaver;
 }
@@ -382,13 +383,14 @@ function setStatus(s, err) {
   state.status = s;
   state.error = err || null;
   if (err) { console.error('Sendspin service:', err); }
-  holdNoSignalOff(s === 'playing' || s === 'buffering');
+  syncNoSignalHold();
   pushStatus();
 }
 
 /* "No signal power off" turns the TV off after 15 min on an input with no signal,
  * which a blanked panel on an empty HDMI input looks like. Hold it off while music
- * plays and put the user's value back after. settingsservice denies this service's own
+ * plays or the visualizer screensaver replaces that shutdown, and put the user's value
+ * back after. settingsservice denies this service's own
  * Luna handle even when elevated, so the calls go through a root luna-send instead. */
 var SETTINGS = 'luna://com.webos.settingsservice/';
 var savedNoSignalAutoOff = null; // the user's value while held off; null when not held
@@ -402,6 +404,10 @@ function lunaSend(uri, params, cb) {
   });
 }
 
+function syncNoSignalHold() {
+  holdNoSignalOff(state.visualizerScreensaver || state.status === 'playing' || state.status === 'buffering');
+}
+
 function holdNoSignalOff(hold) {
   if (hold === holdingNoSignal) { return; }
   holdingNoSignal = hold;
@@ -411,12 +417,13 @@ function holdNoSignalOff(hold) {
       dbg('noSignalAutoOff get ' + JSON.stringify(p));
       if (!holdingNoSignal || !v || v === 'off') { return; }
       savedNoSignalAutoOff = v;
+      savePersist();
       setNoSignalAutoOff('off');
     });
   } else if (savedNoSignalAutoOff) {
-    // ponytail: in-memory only; a service crash mid-play leaves it off until the next play ends
     setNoSignalAutoOff(savedNoSignalAutoOff);
     savedNoSignalAutoOff = null;
+    savePersist();
   }
 }
 
@@ -546,7 +553,7 @@ function onCoreState(s) {
   }
   if (s.groupState && s.groupState.playback_state) {
     state.status = (s.groupState.playback_state === 'playing') ? 'playing' : 'paused';
-    holdNoSignalOff(state.status === 'playing');
+    syncNoSignalHold();
   }
   // A live connection means any pending reconnect backoff can be reset.
   if (player && player.isConnected) { clearReconnect(); }
@@ -673,6 +680,7 @@ function savePersist() {
     visualizerScreensaver: state.visualizerScreensaver,
     tvVolume: state.tvVolume,
     mqtt: state.mqtt,
+    noSignalAutoOff: savedNoSignalAutoOff,
     configPin: state.configPin
   });
 }
@@ -853,6 +861,7 @@ setInterval(function () {
     if (saved.configPin) { state.configPin = String(saved.configPin); }
     state.server = saved.server || null;
     state.mqtt = saved.mqtt || null;
+    savedNoSignalAutoOff = saved.noSignalAutoOff || null;
     state.username = saved.username || null;
     state.password = saved.password || null;
     dbg('restored persisted config server=' + state.server + ' (' + persist.path() + ')');
@@ -864,6 +873,7 @@ setInterval(function () {
   // Honor the boot-autostart flag (registers/cancels the boot activity).
   if (state.bootOnStart) { createBootActivity(); } else { removeBootActivity(); }
   if (state.server) { connect(); }
+  syncNoSignalHold();
   startBridge();
 })();
 
