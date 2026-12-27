@@ -1,6 +1,6 @@
 {
   "name": "sendspin-webos",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "private": true,
   "description": "Sendspin webOS daemon — Music Assistant background audio player for LG webOS",
   "scripts": {
