@@ -94,8 +94,9 @@ for p in /proc/[0-9]*; do
   grep -qa work.daredoes.sendspinwebos.service "$p/cmdline" 2>/dev/null && kill "${p#/proc/}" 2>/dev/null
 done
 sleep 2
-luna-send -n 1 luna://work.daredoes.sendspinwebos.service/status '{}' >/dev/null 2>&1
 RESTART
+  # luna-send only starts the service when it runs on a terminal.
+  ssh_tty "luna-send -n 1 luna://work.daredoes.sendspinwebos.service/status '{}' >/dev/null" </dev/null >/dev/null 2>&1 || true
   echo "[deploy] service restarted; relaunch the app on the TV to load the new screen."
 else
   echo "[deploy] ❌ did not reach state \"installed\" — full stream:"
