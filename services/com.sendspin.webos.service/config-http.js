@@ -170,7 +170,7 @@ var PAGE = '<!DOCTYPE html>\n' +
 '<label class="check"><input type="checkbox" id="keepAwake">' +
 '<span class="t">Keep TV awake<small>Block the screensaver so the TV stays on while this player runs. Applies immediately.</small></span></label>' +
 '<label class="check"><input type="checkbox" id="tvVolume">' +
-'<span class="t">Use TV volume<small>Music Assistant volume sets the TV volume, and the TV remote changes it. Off: music has its own volume. Applies immediately.</small></span></label>' +
+'<span class="t">Link music volume to TV volume<small>Music Assistant volume sets the TV volume, and the TV remote changes it. Off: music has its own volume. Applies immediately.</small></span></label>' +
 '<label class="check"><input type="checkbox" id="bootOnStart">' +
 '<span class="t">Start on boot<small>Keep the player running after the TV restarts (best-effort; verify on your TV).</small></span></label>' +
 '<button class="primary" id="saveBtn" type="button">Save &amp; Connect</button>' +

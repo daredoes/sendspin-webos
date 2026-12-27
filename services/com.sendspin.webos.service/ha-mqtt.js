@@ -9,7 +9,7 @@ var mqtt = require('./mqtt');
 var ENTITIES = [
   { component: 'switch', key: 'screen', name: 'Screen', icon: 'mdi:television' },
   { component: 'switch', key: 'visualizer_screensaver', name: 'Visualizer screensaver', icon: 'mdi:sine-wave' },
-  { component: 'switch', key: 'tv_volume', name: 'TV volume', icon: 'mdi:volume-source' },
+  { component: 'switch', key: 'tv_volume', name: 'Link music volume to TV volume', icon: 'mdi:volume-source' },
   { component: 'button', key: 'visualizer', name: 'Visualizer', icon: 'mdi:sine-wave' },
   { component: 'button', key: 'screensaver', name: 'Screensaver', icon: 'mdi:power-sleep' },
   { component: 'sensor', key: 'app', name: 'Foreground app', icon: 'mdi:application' },

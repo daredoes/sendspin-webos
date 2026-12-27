@@ -106,7 +106,7 @@ Each GitHub release publishes a Homebrew Channel repository index next to the IP
 ### Home Assistant over MQTT
 
 Give the service your broker and the TV appears in Home Assistant as one device, through MQTT
-discovery: screen, visualizer screensaver and TV volume switches, visualizer and screensaver
+discovery: screen, visualizer screensaver and "Link music volume to TV volume" switches, visualizer and screensaver
 buttons, and foreground app, player status and SoC temperature sensors. It reads `unavailable`
 while the TV is in standby.
 
