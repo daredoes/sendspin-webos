@@ -230,6 +230,8 @@
                     <span>Instead of the TV screensaver or no-signal power off, open the visualizer with the screen off</span>
                 </span>
             </div>
+            <button class="action-btn" id="elevate-btn" onclick="elevate()" style="display:none">Enable full control (needs root)</button>
+            <button class="action-btn" id="vis-install-btn" onclick="installVisualizer()">Install visualizer</button>
             <div class="srv-item toggle-item" id="tvvol-toggle" tabindex="0" onclick="toggleTvVolume()">
                 <span class="toggle-box" id="tvvol-box">☐</span>
                 <span class="toggle-label">
@@ -244,6 +246,23 @@
                     <span>Keep the player running after the TV restarts (best-effort)</span>
                 </span>
             </div>
+            <div class="field">
+                <label for="input-mqtt-host">Home Assistant MQTT broker (empty to turn off)</label>
+                <input type="text" id="input-mqtt-host" placeholder="192.168.1.230">
+            </div>
+            <div class="field">
+                <label for="input-mqtt-port">MQTT port</label>
+                <input type="text" id="input-mqtt-port" inputmode="numeric" placeholder="1883">
+            </div>
+            <div class="field">
+                <label for="input-mqtt-user">MQTT username</label>
+                <input type="text" id="input-mqtt-user">
+            </div>
+            <div class="field">
+                <label for="input-mqtt-pass">MQTT password</label>
+                <input type="password" id="input-mqtt-pass" placeholder="••••••">
+            </div>
+            <button class="action-btn" id="mqtt-save-btn" onclick="saveMqtt()">Save MQTT</button>
             <div class="actions">
                 <button class="action-btn primary" id="save-btn" onclick="saveSetup()">Save &amp; Connect</button>
                 <button class="action-btn" id="cancel-btn" onclick="closeSettings()" style="display:none">Cancel</button>
@@ -341,6 +360,35 @@
             lunaCall('setVisualizerScreensaver', { visualizerScreensaver: on });
         };
 
+        // Freezing the visualizer and holding the power-off setting need the service to run
+        // as root, which Homebrew Channel grants. The service restarts to pick it up.
+        window.elevate = function () {
+            var bridge = new Bridge();
+            var command = '/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service ' +
+                'com.sendspin.webos.service && pkill -f com.sendspin.webos.service';
+            bridge.onservicecallback = function () { setTimeout(subscribeStatus, 3000); };
+            bridge.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: command }));
+        };
+
+        window.installVisualizer = function () { lunaCall('installVisualizer', {}); };
+        function renderVisualizerInstall(st) {
+            document.getElementById('vis-install-btn').textContent = st.visualizerInstall ||
+                (st.visualizerVersion ? 'Update visualizer (installed ' + st.visualizerVersion + ')' : 'Install visualizer');
+        }
+
+        // The broker settings are saved as a whole, separately from Music Assistant.
+        window.saveMqtt = function () {
+            lunaCall('setMqtt', {
+                host: document.getElementById('input-mqtt-host').value.trim(),
+                port: document.getElementById('input-mqtt-port').value.trim(),
+                username: document.getElementById('input-mqtt-user').value.trim(),
+                password: document.getElementById('input-mqtt-pass').value
+            }, function (res) {
+                setupStatus.textContent = res.returnValue ? 'MQTT saved.' : 'Could not save MQTT.';
+                setupStatus.className = res.returnValue ? '' : 'err';
+            });
+        };
+
         var tvVolumeEnabled = false;
         function renderTvVolume(on) {
             tvVolumeEnabled = !!on;
@@ -431,14 +479,16 @@
         window.openSettings = function (auto) {
             autoOpened = !!auto;
             var c = loadCfg();
-            // If this TV has no local config but the service is already configured
-            // (e.g. set from the LAN page), prefill from the service snapshot.
-            if (!hasCfg() && lastStatus && lastStatus.server) {
+            // The service owns the config, which the LAN page and Home Assistant also
+            // change. The password is never reported; left empty, the stored one is kept.
+            if (lastStatus && lastStatus.server) {
                 c.host = lastStatus.server;
+                c.port = '';
                 c.user = lastStatus.username || '';
+                c.pass = '';
                 c.name = lastStatus.playerName || c.name;
+                if (lastStatus.defaultVolume != null) { c.vol = String(lastStatus.defaultVolume); }
             }
-            if (!hasCfg() && lastStatus && lastStatus.defaultVolume != null) { c.vol = String(lastStatus.defaultVolume); }
             document.getElementById('input-host').value = c.host;
             document.getElementById('input-port').value = c.port;
             document.getElementById('input-user').value = c.user;
@@ -448,6 +498,8 @@
             renderKeepAwake(lastStatus && lastStatus.keepAwake);
             renderVisualizerScreensaver(lastStatus && lastStatus.visualizerScreensaver);
             renderTvVolume(lastStatus && lastStatus.tvVolume);
+            renderVisualizerInstall(lastStatus || {});
+            document.getElementById('input-mqtt-host').value = (lastStatus && lastStatus.mqttServer) || '';
             var configured = hasCfg() || !!(lastStatus && lastStatus.server);
             document.getElementById('cancel-btn').style.display = configured ? 'block' : 'none';
             setupStatus.textContent = '';
@@ -542,12 +594,14 @@
         function applyConfig(done) {
             var c = loadCfg();
             lunaCall('setPlayerName', { playerName: c.name }, function () {
-                lunaCall('setServer', {
+                var config = {
                     server: buildServer(c.host, c.port),
                     username: c.user || '',
-                    password: c.pass || '',
                     defaultVolume: c.vol || '30'
-                }, function (res) { if (done) done(res); });
+                };
+                var sameLogin = lastStatus && config.server === lastStatus.server && config.username === (lastStatus.username || '');
+                if (c.pass || !sameLogin) { config.password = c.pass; }
+                lunaCall('setServer', config, function (res) { if (done) done(res); });
             });
         }
 
@@ -605,6 +659,8 @@
         function renderStatus(st) {
             if (!st) { return; }
             lastStatus = st;
+            renderVisualizerInstall(st);
+            document.getElementById('elevate-btn').style.display = st.elevated === false ? 'block' : 'none';
             if (st.keepAwake != null) { renderKeepAwake(st.keepAwake); }
             if (st.visualizerScreensaver != null) { renderVisualizerScreensaver(st.visualizerScreensaver); }
             if (st.tvVolume != null) { renderTvVolume(st.tvVolume); }
@@ -788,9 +844,6 @@
         // -------------------------------------------------------------------- init
         (function init() {
             subscribeStatus();
-            if (hasCfg()) {
-                applyConfig(); // re-push saved config so a recycled service reconnects
-            }
             // Whether to show setup is decided when the first status arrives (so a
             // config set from the LAN page is honored). Fallback: if no status comes
             // back at all (e.g. no Luna bridge) and nothing is saved, show setup.

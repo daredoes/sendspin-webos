@@ -105,9 +105,13 @@ Each GitHub release publishes a Homebrew Channel repository index next to the IP
 
 ### Home Assistant over MQTT
 
-Give the service your broker and the TV appears in Home Assistant as one device, through MQTT
+Give the service your broker (in the app's settings, on the LAN page, or by request) and the TV appears in Home Assistant as one device, through MQTT
 discovery: screen, visualizer screensaver and "Link music volume to TV volume" switches, visualizer and screensaver
-buttons, and foreground app, player status and SoC temperature sensors. It reads `unavailable`
+buttons, foreground app, player status and SoC temperature sensors, and the Music Assistant
+server, username, password and player name. So a new TV needs only the broker: install, enter
+the broker, then connect it to Music Assistant from Home Assistant. A password set this way
+crosses your broker in plain text, and setting a different server clears the stored login.
+It reads `unavailable`
 while the TV is in standby.
 
 ```sh
@@ -119,8 +123,9 @@ An empty `host` turns it off. The password is stored in plain text on the TV.
 
 ### Visualizer screensaver
 
-Install [projectM for webOS](https://github.com/daredoes/projectm-webos) (`com.daredoes.projectm`),
-a native MilkDrop-style visualizer that reacts to whatever the TV plays.
+[projectM for webOS](https://github.com/daredoes/projectm-webos) (`com.daredoes.projectm`) is a
+native MilkDrop-style visualizer that reacts to whatever the TV plays. Install or update it with
+**Install visualizer** in this app's settings, which uses Homebrew Channel.
 
 **Visualizer screensaver** (Settings): the service blocks the TV screensaver and the no-signal power off,
 opens projectM in screensaver mode instead, then turns the screen off. Any key other than the

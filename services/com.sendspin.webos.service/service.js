@@ -164,6 +164,39 @@ function launchVisualizer(asScreensaver) {
     function (m) { dbg('visualizer launch -> ' + JSON.stringify(m && m.payload)); });
 }
 
+/* The visualizer is a separate native app, installed and updated from here through
+ * Homebrew Channel, which downloads the release and checks its hash. */
+var VISUALIZER_RELEASE = 'https://github.com/daredoes/projectm-webos/releases/';
+var VISUALIZER_APPINFO = '/media/developer/apps/usr/palm/applications/' + VISUALIZER_ID + '/appinfo.json';
+var visualizerInstall = null; // progress or error text of the last install
+
+function visualizerVersion() {
+  try { return JSON.parse(fs.readFileSync(VISUALIZER_APPINFO, 'utf8')).version; } catch (e) { return null; }
+}
+
+function installProgress(text) {
+  visualizerInstall = text;
+  pushStatus();
+}
+
+function installVisualizer() {
+  if (visualizerInstall === 'Downloading\u2026' || visualizerInstall === 'Installing\u2026') { return; }
+  installProgress('Downloading\u2026');
+  childProcess.execFile('curl', ['-sfL', '--max-time', '30', VISUALIZER_RELEASE + 'latest/download/apps.json'], function (err, out) {
+    var pkg = err ? null : util.repoPackage(out, VISUALIZER_ID, VISUALIZER_RELEASE + 'download/');
+    if (!pkg) { installProgress('Install failed: could not read the release'); return; }
+    pkg.subscribe = true;
+    var sub = service.subscribe('luna://org.webosbrew.hbchannel.service/install', pkg);
+    sub.on('response', function (m) {
+      var p = (m && m.payload) || {};
+      dbg('visualizer install ' + JSON.stringify(p));
+      if (p.returnValue === false) { installProgress('Install failed: ' + (p.errorText || 'unknown error')); sub.cancel(); }
+      else if (p.finished) { installProgress(null); sub.cancel(); }
+      else if (p.statusText) { installProgress(p.statusText === 'Downloading\u2026' ? p.statusText : 'Installing\u2026'); }
+    });
+  });
+}
+
 function setVisualizerScreensaver(on) {
   state.visualizerScreensaver = !!on;
   savePersist();
@@ -348,6 +381,7 @@ function removeBootActivity() {
 function snapshot() {
   return {
     status: state.status,
+    elevated: process.getuid() === 0,
     server: state.server,
     username: state.username,        // password is never echoed back
     playerName: state.playerName,
@@ -355,6 +389,8 @@ function snapshot() {
     defaultVolume: state.defaultVolume,
     keepAwake: state.keepAwake,
     visualizerScreensaver: state.visualizerScreensaver,
+    visualizerVersion: visualizerVersion(),
+    visualizerInstall: visualizerInstall,
     tvVolume: state.tvVolume,
     mqttServer: state.mqtt ? state.mqtt.host : null,
     mqttConnected: !!(bridge && bridge.isConnected()),
@@ -463,7 +499,10 @@ function bridgeValues() {
     tv_volume: onOff(state.tvVolume),
     app: foregroundAppId,
     status: state.status,
-    temperature: socTemperature()
+    temperature: socTemperature(),
+    ma_server: state.server || '',
+    ma_username: state.username || '',
+    player_name: state.playerName
   };
 }
 
@@ -480,6 +519,17 @@ function bridgeCommand(key, payload) {
     launchVisualizer(true);
   } else if (key === 'screensaver') {
     startVisualizerScreensaver();
+  } else if (key === 'ma_server') {
+    // A new server starts without the old login, so a stored password never goes to it.
+    var server = payload.trim();
+    if (server === (state.server || '')) { return; }
+    applyConfig({ server: server, username: '', password: '' });
+  } else if (key === 'ma_username') {
+    applyConfig({ server: state.server, username: payload.trim() });
+  } else if (key === 'ma_password') {
+    applyConfig({ server: state.server, password: payload });
+  } else if (key === 'player_name' && payload.trim()) {
+    applyConfig({ server: state.server, playerName: payload.trim() });
   }
 }
 
@@ -714,7 +764,7 @@ function applyConfig(p) {
  * (e.g. after an id rename, where a bad bus name silently drops every call). */
 function reg(name, handler) {
   service.register(name, function (msg) {
-    try { dbg('luna ' + name + ' ' + JSON.stringify((msg && msg.payload) || {})); } catch (e) {}
+    try { dbg('luna ' + name + ' ' + JSON.stringify((msg && msg.payload) || {}, function (k, v) { return k === 'password' ? '***' : v; })); } catch (e) {}
     return handler(msg);
   });
 }
@@ -754,6 +804,15 @@ reg('showVisualizer', function (msg) {
 reg('setVisualizerScreensaver', function (msg) {
   var on = setVisualizerScreensaver(!!(msg.payload && msg.payload.visualizerScreensaver));
   msg.respond({ returnValue: true, visualizerScreensaver: on, state: snapshot() });
+});
+
+reg('installVisualizer', function (msg) {
+  installVisualizer();
+  msg.respond({ returnValue: true, state: snapshot() });
+});
+
+reg('setMqtt', function (msg) {
+  msg.respond({ returnValue: true, state: setMqtt(msg.payload || {}) });
 });
 
 reg('setTvVolume', function (msg) {
@@ -820,6 +879,8 @@ configHttp.start(CONFIG_HTTP_PORT, {
   setBootOnStart: setBootOnStart,
   setTvVolume: setTvVolume,
   setMqtt: setMqtt,
+  installVisualizer: installVisualizer,
+  setVisualizerScreensaver: setVisualizerScreensaver,
   getPin: function () { return state.configPin; }
 });
 startKeepAlive();

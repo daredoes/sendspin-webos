@@ -60,7 +60,18 @@ function shouldWakeScreen(prevAppId, appId, visualizerId) {
   return !!prevAppId && !!appId && appId !== prevAppId && appId !== visualizerId;
 }
 
+// The installable package in a Homebrew Channel repository index, or null unless it is
+// the wanted app, downloaded from the wanted place, with a hash to check it against.
+function repoPackage(json, id, urlPrefix) {
+  var m;
+  try { m = JSON.parse(json).packages[0].manifest; } catch (e) { return null; }
+  if (!m || m.id !== id || String(m.ipkUrl).indexOf(urlPrefix) !== 0) { return null; }
+  var hash = m.ipkHash && m.ipkHash.sha256;
+  return /^[0-9a-f]{64}$/.test(hash) ? { id: id, ipkUrl: m.ipkUrl, ipkHash: hash } : null;
+}
+
 module.exports = {
+  repoPackage: repoPackage,
   shouldWakeScreen: shouldWakeScreen,
   MA_SENDSPIN_PORT: MA_SENDSPIN_PORT,
   resumedFromSuspend: resumedFromSuspend,

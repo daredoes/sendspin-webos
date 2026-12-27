@@ -58,3 +58,13 @@ test('shouldWakeScreen flags only a change to a non-visualizer app', () => {
   assert.strictEqual(util.shouldWakeScreen(null, 'hdmi1', 'vis'), false);
   assert.strictEqual(util.shouldWakeScreen('hdmi1', '', 'vis'), false);
 });
+
+test('repoPackage accepts only the wanted app from the wanted place with a hash', () => {
+  const base = 'https://example.test/download/';
+  const index = (m) => JSON.stringify({ packages: [{ manifest: Object.assign({ id: 'a', ipkUrl: base + 'a.ipk', ipkHash: { sha256: 'f'.repeat(64) } }, m) }] });
+  assert.deepStrictEqual(util.repoPackage(index({}), 'a', base), { id: 'a', ipkUrl: base + 'a.ipk', ipkHash: 'f'.repeat(64) });
+  assert.strictEqual(util.repoPackage(index({ id: 'b' }), 'a', base), null);
+  assert.strictEqual(util.repoPackage(index({ ipkUrl: 'https://evil.test/a.ipk' }), 'a', base), null);
+  assert.strictEqual(util.repoPackage(index({ ipkHash: {} }), 'a', base), null);
+  assert.strictEqual(util.repoPackage('not json', 'a', base), null);
+});

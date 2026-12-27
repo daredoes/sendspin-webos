@@ -17,6 +17,8 @@
  *   setBootOnStart:function(bool) -> bool,
  *   setTvVolume:function(bool) -> bool,
  *   setMqtt:    function({host, port, username, password}) -> state object,
+ *   setVisualizerScreensaver: function(bool) -> bool,
+ *   installVisualizer: function(),
  *   getPin:function() -> string|null   (writes require this PIN when set)
  * }
  * Returns the http.Server (or null if it could not bind).
@@ -106,6 +108,21 @@ function start(port, handlers) {
       });
       return;
     }
+    if (req.method === 'POST' && url === '/api/visualizerscreensaver') {
+      readBody(req, function (body) {
+        if (!pinOk(handlers, req, body)) { send(res, 403, { error: 'wrong PIN' }); return; }
+        send(res, 200, { visualizerScreensaver: handlers.setVisualizerScreensaver(!!(body && body.visualizerScreensaver)) });
+      });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/installvisualizer') {
+      readBody(req, function (body) {
+        if (!pinOk(handlers, req, body)) { send(res, 403, { error: 'wrong PIN' }); return; }
+        handlers.installVisualizer();
+        send(res, 200, { state: handlers.snapshot() });
+      });
+      return;
+    }
     // Toggle start-on-boot.
     if (req.method === 'POST' && url === '/api/bootonstart') {
       readBody(req, function (body) {
@@ -174,6 +191,15 @@ var PAGE = '<!DOCTYPE html>\n' +
 '<label class="check"><input type="checkbox" id="bootOnStart">' +
 '<span class="t">Start on boot<small>Keep the player running after the TV restarts (best-effort; verify on your TV).</small></span></label>' +
 '<button class="primary" id="saveBtn" type="button">Save &amp; Connect</button>' +
+'<label class="check"><input type="checkbox" id="visss">' +
+'<span class="t">Visualizer screensaver<small>Instead of the TV screensaver or no-signal power off, open the visualizer with the screen off. Applies immediately.</small></span></label>' +
+'<button class="scan" id="visBtn" type="button">Install visualizer</button>' +
+'<label>Home Assistant MQTT broker (empty to turn off)</label><div class="row">' +
+'<input class="host" id="mqhost" placeholder="192.168.1.230" autocapitalize="off" autocomplete="off">' +
+'<input class="port" id="mqport" placeholder="1883" inputmode="numeric"></div>' +
+'<label>MQTT username</label><input id="mquser" autocapitalize="off" autocomplete="off">' +
+'<label>MQTT password</label><input id="mqpass" type="password" autocomplete="off">' +
+'<button class="scan" id="mqBtn" type="button">Save MQTT</button>' +
 '<div id="msg"></div></div><script>' +
 'function $(i){return document.getElementById(i)}' +
 'function setMsg(t,c){var m=$("msg");m.textContent=t;m.className=c||""}' +
@@ -184,6 +210,9 @@ var PAGE = '<!DOCTYPE html>\n' +
 'if(s.playerName&&!$("name").value)$("name").value=s.playerName;' +
 'if(s.defaultVolume!=null&&$("vol").value==="")$("vol").value=s.defaultVolume;' +
 'if(s.keepAwake!=null&&document.activeElement!==$("keepAwake"))$("keepAwake").checked=!!s.keepAwake;' +
+'if(document.activeElement!==$("visss"))$("visss").checked=!!s.visualizerScreensaver;' +
+'$("visBtn").textContent=s.visualizerInstall||(s.visualizerVersion?"Update visualizer (installed "+s.visualizerVersion+")":"Install visualizer");' +
+'if(s.mqttServer&&!$("mqhost").value)$("mqhost").value=s.mqttServer;' +
 'if(s.tvVolume!=null&&document.activeElement!==$("tvVolume"))$("tvVolume").checked=!!s.tvVolume;' +
 'if(s.bootOnStart!=null&&document.activeElement!==$("bootOnStart"))$("bootOnStart").checked=!!s.bootOnStart}).catch(function(){})}' +
 '$("keepAwake").onchange=function(){fetch("/api/keepawake",{method:"POST",headers:{"Content-Type":"application/json"},' +
@@ -211,6 +240,10 @@ var PAGE = '<!DOCTYPE html>\n' +
 'server:server,username:$("user").value.trim(),password:$("pass").value,playerName:$("name").value.trim()||"Cinema TV",defaultVolume:$("vol").value.trim(),keepAwake:$("keepAwake").checked,bootOnStart:$("bootOnStart").checked,pin:pin()})})' +
 '.then(function(r){return r.json()}).then(function(d){if(d.error){setMsg("Error: "+d.error,"err");return}' +
 'setMsg("Saved. Connecting to Music Assistant…","ok");setTimeout(refresh,1500)}).catch(function(e){setMsg("Save failed: "+e,"err")})};' +
+'function post(u,b){b.pin=pin();return fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json()}).then(function(d){if(d.error){setMsg("Error: "+d.error,"err");throw d.error}refresh();return d}).catch(function(e){setMsg("Failed: "+e,"err");throw e})}' +
+'$("visss").onchange=function(){post("/api/visualizerscreensaver",{visualizerScreensaver:$("visss").checked}).then(function(){setMsg("Saved.","ok")})};' +
+'$("visBtn").onclick=function(){post("/api/installvisualizer",{}).then(function(){setMsg("Installing the visualizer\u2026","ok")})};' +
+'$("mqBtn").onclick=function(){post("/api/mqtt",{host:$("mqhost").value.trim(),port:$("mqport").value.trim(),username:$("mquser").value.trim(),password:$("mqpass").value}).then(function(){setMsg("MQTT saved.","ok")})};' +
 'refresh();setInterval(refresh,4000);</script></body></html>';
 
 module.exports = { start: start };

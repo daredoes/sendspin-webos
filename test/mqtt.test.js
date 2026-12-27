@@ -12,6 +12,13 @@ test('parse returns whole packets and keeps the partial tail', () => {
   assert.strictEqual(out.rest.length, 5);
 });
 
+test('the password entity is write only', () => {
+  const find = (key) => JSON.parse(ha.discovery('aa:bb', 'TV', '1').find((m) => m.topic.includes('/' + key + '/')).payload);
+  assert.strictEqual(find('ma_password').state_topic, undefined);
+  assert.strictEqual(find('ma_password').mode, 'password');
+  assert.ok(find('ma_server').state_topic);
+});
+
 test('bridge announces the TV, publishes state and runs commands', (t, done) => {
   const published = {};
   const server = net.createServer((sock) => {
