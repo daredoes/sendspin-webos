@@ -68,3 +68,11 @@ test('repoPackage accepts only the wanted app from the wanted place with a hash'
   assert.strictEqual(util.repoPackage(index({ ipkHash: {} }), 'a', base), null);
   assert.strictEqual(util.repoPackage('not json', 'a', base), null);
 });
+
+test('noSignal is an HDMI input in front without a picture', () => {
+  const main = (appId, connectedSource) => ({ video: [{ sink: 'MAIN', appId, connectedSource }, { sink: 'SUB0', appId: 'unknown' }] });
+  assert.strictEqual(util.noSignal(main('com.webos.app.hdmi3', 'JPEG')), true);
+  assert.strictEqual(util.noSignal(main('com.webos.app.hdmi3', 'HDMI')), false);
+  assert.strictEqual(util.noSignal(main('com.daredoes.projectm', 'JPEG')), false);
+  assert.strictEqual(util.noSignal({ returnValue: false }), false);
+});

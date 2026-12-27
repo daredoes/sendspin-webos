@@ -200,7 +200,7 @@ function installVisualizer() {
 function setVisualizerScreensaver(on) {
   state.visualizerScreensaver = !!on;
   savePersist();
-  syncNoSignalHold();
+  syncPowerOffHold();
   pushStatus();
   return state.visualizerScreensaver;
 }
@@ -419,55 +419,81 @@ function setStatus(s, err) {
   state.status = s;
   state.error = err || null;
   if (err) { console.error('Sendspin service:', err); }
-  syncNoSignalHold();
+  syncPowerOffHold();
   pushStatus();
 }
 
-/* "No signal power off" turns the TV off after 15 min on an input with no signal,
- * which a blanked panel on an empty HDMI input looks like. Hold it off while music
- * plays or the visualizer screensaver replaces that shutdown, and put the user's value
- * back after. settingsservice denies this service's own
- * Luna handle even when elevated, so the calls go through a root luna-send instead. */
+/* The TV turns itself off after 15 min on an input with no signal, through either of two
+ * settings. Hold both off while music plays, or while the visualizer screensaver replaces
+ * that shutdown, and put the user's values back after. settingsservice denies this service's
+ * own Luna handle even when elevated, so the calls go through a root luna-send instead. */
 var SETTINGS = 'luna://com.webos.settingsservice/';
-var savedNoSignalAutoOff = null; // the user's value while held off; null when not held
-var holdingNoSignal = false;
+var POWER_OFF_KEYS = ['noSignalAutoOff', 'autoOff15Min'];
+var savedPowerOff = {}; // the user's values while held off, by key
+var holdingPowerOff = false;
 
-function lunaSend(uri, params, cb) {
+// A luna-send started on the heels of another can abort before it answers, so try again
+// a moment later.
+var SEND_TRIES = 3, SEND_RETRY_MS = 2000;
+function lunaSend(uri, params, cb, tries) {
+  tries = tries || 1;
   childProcess.execFile('luna-send', ['-n', '1', uri, JSON.stringify(params)], { timeout: 10000 }, function (err, out) {
     var payload = null;
-    try { payload = JSON.parse(out); } catch (e) { payload = { returnValue: false, errorText: String(err || out) }; }
+    try { payload = JSON.parse(out); } catch (e) {
+      if (tries < SEND_TRIES) { setTimeout(function () { lunaSend(uri, params, cb, tries + 1); }, SEND_RETRY_MS); return; }
+      payload = { returnValue: false, errorText: String(err || out) };
+    }
     cb(payload);
   });
 }
 
-function syncNoSignalHold() {
-  holdNoSignalOff(state.visualizerScreensaver || state.status === 'playing' || state.status === 'buffering');
+function syncPowerOffHold() {
+  holdPowerOff(state.visualizerScreensaver || state.status === 'playing' || state.status === 'buffering');
 }
 
-function holdNoSignalOff(hold) {
-  if (hold === holdingNoSignal) { return; }
-  holdingNoSignal = hold;
+function holdPowerOff(hold) {
+  if (hold === holdingPowerOff) { return; }
+  holdingPowerOff = hold;
   if (hold) {
-    lunaSend(SETTINGS + 'getSystemSettings', { category: 'time', keys: ['noSignalAutoOff'] }, function (p) {
-      var v = p.settings && p.settings.noSignalAutoOff;
-      dbg('noSignalAutoOff get ' + JSON.stringify(p));
-      if (!holdingNoSignal || !v || v === 'off') { return; }
-      savedNoSignalAutoOff = v;
-      savePersist();
-      setNoSignalAutoOff('off');
+    lunaSend(SETTINGS + 'getSystemSettings', { category: 'time', keys: POWER_OFF_KEYS }, function (p) {
+      dbg('power-off settings ' + JSON.stringify(p));
+      if (!holdingPowerOff) { return; }
+      var off = {};
+      POWER_OFF_KEYS.forEach(function (k) {
+        var v = p.settings && p.settings[k];
+        if (v && v !== 'off') { savedPowerOff[k] = v; off[k] = 'off'; }
+      });
+      if (Object.keys(off).length) { savePersist(); setPowerOff(off); }
     });
-  } else if (savedNoSignalAutoOff) {
-    setNoSignalAutoOff(savedNoSignalAutoOff);
-    savedNoSignalAutoOff = null;
+  } else if (Object.keys(savedPowerOff).length) {
+    setPowerOff(savedPowerOff);
+    savedPowerOff = {};
     savePersist();
   }
 }
 
-function setNoSignalAutoOff(v) {
-  lunaSend(SETTINGS + 'setSystemSettings', { category: 'time', settings: { noSignalAutoOff: v } }, function (p) {
-    dbg('noSignalAutoOff set ' + v + ' ' + JSON.stringify(p));
+function setPowerOff(settings) {
+  lunaSend(SETTINGS + 'setSystemSettings', { category: 'time', settings: settings }, function (p) {
+    dbg('power-off set ' + JSON.stringify(settings) + ' ' + JSON.stringify(p));
   });
 }
+
+/* With those held off, do their job: after as long with no signal, show the visualizer
+ * with the panel off. */
+var NO_SIGNAL_MS = 15 * 60000, NO_SIGNAL_POLL_MS = 30000;
+var noSignalSince = null;
+
+setInterval(function () {
+  if (!state.visualizerScreensaver) { noSignalSince = null; return; }
+  lunaSend('luna://com.webos.service.videooutput/getStatus', {}, function (p) {
+    if (!util.noSignal(p)) { noSignalSince = null; return; }
+    if (noSignalSince === null) { noSignalSince = Date.now(); }
+    if (Date.now() - noSignalSince < NO_SIGNAL_MS) { return; }
+    dbg('no signal: visualizer screensaver');
+    noSignalSince = null;
+    startVisualizerScreensaver();
+  });
+}, NO_SIGNAL_POLL_MS);
 
 /* ------------------------------------------------------ Home Assistant (MQTT) */
 var bridge = null;
@@ -603,7 +629,7 @@ function onCoreState(s) {
   }
   if (s.groupState && s.groupState.playback_state) {
     state.status = (s.groupState.playback_state === 'playing') ? 'playing' : 'paused';
-    syncNoSignalHold();
+    syncPowerOffHold();
   }
   // A live connection means any pending reconnect backoff can be reset.
   if (player && player.isConnected) { clearReconnect(); }
@@ -730,7 +756,8 @@ function savePersist() {
     visualizerScreensaver: state.visualizerScreensaver,
     tvVolume: state.tvVolume,
     mqtt: state.mqtt,
-    noSignalAutoOff: savedNoSignalAutoOff,
+    noSignalAutoOff: savedPowerOff.noSignalAutoOff,
+    autoOff15Min: savedPowerOff.autoOff15Min,
     configPin: state.configPin
   });
 }
@@ -922,7 +949,7 @@ setInterval(function () {
     if (saved.configPin) { state.configPin = String(saved.configPin); }
     state.server = saved.server || null;
     state.mqtt = saved.mqtt || null;
-    savedNoSignalAutoOff = saved.noSignalAutoOff || null;
+    POWER_OFF_KEYS.forEach(function (k) { if (saved[k]) { savedPowerOff[k] = saved[k]; } });
     state.username = saved.username || null;
     state.password = saved.password || null;
     dbg('restored persisted config server=' + state.server + ' (' + persist.path() + ')');
@@ -934,7 +961,7 @@ setInterval(function () {
   // Honor the boot-autostart flag (registers/cancels the boot activity).
   if (state.bootOnStart) { createBootActivity(); } else { removeBootActivity(); }
   if (state.server) { connect(); }
-  syncNoSignalHold();
+  syncPowerOffHold();
   startBridge();
 })();
 

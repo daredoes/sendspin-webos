@@ -21,7 +21,7 @@ The app is not in the main Homebrew Channel store. Add this repository instead (
 2. Enter `https://github.com/daredoes/sendspin-webos/releases/latest/download/apps.json`
 3. Install **Sendspin WebOS** from the list. Updates show up there too.
 4. Open the app. If it shows **Enable full control**, select it. The service needs root to
-   freeze the visualizer and to hold the no-signal power off.
+   freeze the visualizer and to hold the no-signal power off timers.
 5. Enter your MQTT broker to set up the rest from Home Assistant.
 
 Version 2.0.0 changed the app ID to `work.daredoes.sendspinwebos`. If you have an older
@@ -29,7 +29,7 @@ install (`com.sendspin.webos`), install the new app, then uninstall the old one.
 carry over.
 
 **Uninstalling:** remove the app in the TV's app list. Within a minute the service restores
-the no-signal power off setting and deletes the saved logins.
+the power off settings and deletes the saved logins.
 
 ---
 
@@ -145,7 +145,7 @@ An empty `host` turns it off. The password is stored in plain text on the TV.
 native MilkDrop-style visualizer that reacts to whatever the TV plays. Install or update it with
 **Install visualizer** in this app's settings, which uses Homebrew Channel.
 
-**Visualizer screensaver** (Settings): the service blocks the TV screensaver and the no-signal power off,
+**Visualizer screensaver** (Settings): the service blocks the TV screensaver and both no-signal power off timers (after 15 minutes without a signal it shows the visualizer with the screen off instead),
 opens projectM in screensaver mode instead, then turns the screen off. Any key other than the
 arrows, or a pointer click, closes it and returns to the previous input.
 

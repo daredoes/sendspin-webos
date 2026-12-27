@@ -70,7 +70,16 @@ function repoPackage(json, id, urlPrefix) {
   return /^[0-9a-f]{64}$/.test(hash) ? { id: id, ipkUrl: m.ipkUrl, ipkHash: hash } : null;
 }
 
+// Whether an HDMI input is in front with no picture, from videooutput/getStatus: the TV
+// then draws its own "no signal" image on the main video sink instead of the input.
+function noSignal(status) {
+  return ((status && status.video) || []).some(function (v) {
+    return v.sink === 'MAIN' && /^com\.webos\.app\.hdmi/.test(v.appId) && v.connectedSource !== 'HDMI';
+  });
+}
+
 module.exports = {
+  noSignal: noSignal,
   repoPackage: repoPackage,
   shouldWakeScreen: shouldWakeScreen,
   MA_SENDSPIN_PORT: MA_SENDSPIN_PORT,
