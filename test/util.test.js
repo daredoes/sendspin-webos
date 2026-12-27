@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const util = require('../services/com.sendspin.webos.service/util');
+const util = require('../services/work.daredoes.sendspinwebos.service/util');
 
 test('clampVol clamps and parses', () => {
   assert.strictEqual(util.clampVol(50), 50);

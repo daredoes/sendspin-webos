@@ -1,5 +1,5 @@
 /*
- * com.sendspin.webos.service — background audio daemon for webOS.
+ * work.daredoes.sendspinwebos.service — background audio daemon for webOS.
  *
  * Headless JS service. Acts as a Sendspin / Music Assistant player: connects over
  * WebSocket, accepts pushed audio streams, and feeds each chunk's encoded payload
@@ -32,7 +32,7 @@ var os = require('os');
 var path = require('path');
 var childProcess = require('child_process');
 
-var SERVICE_ID = 'com.sendspin.webos.service';
+var SERVICE_ID = 'work.daredoes.sendspinwebos.service';
 var service = new Service(SERVICE_ID);
 
 var CONFIG_HTTP_PORT = 3917; // LAN config web UI (browse http://<tv-ip>:3917)
@@ -129,7 +129,7 @@ var SS_REGISTER = 'luna://com.webos.service.tvpower/power/registerScreenSaverReq
 var SS_RESPONSE = 'luna://com.webos.service.tvpower/power/responseScreenSaverRequest';
 var SS_TURNON = 'luna://com.webos.service.tvpower/power/turnOnScreen';
 var SS_TURNOFF = 'luna://com.webos.service.tvpower/power/turnOffScreen';
-var SS_CLIENT = 'com.sendspin.webos.service';
+var SS_CLIENT = 'work.daredoes.sendspinwebos.service';
 var screenSaverSub = null;
 
 function startScreenSaverGuard() {
@@ -937,5 +937,23 @@ setInterval(function () {
   syncNoSignalHold();
   startBridge();
 })();
+
+/* The watcher outlives this process, which an uninstall kills; see uninstall-watch.sh.
+ * Only root can delete the saved config, and one watcher is enough. */
+var WATCH_PID = '/tmp/sendspin-uninstall-watch.pid';
+function startUninstallWatch() {
+  var appinfo = __dirname + '/../../applications/' + SERVICE_ID.replace(/\.service$/, '') + '/appinfo.json';
+  if (process.getuid() !== 0 || !fs.existsSync(appinfo)) { return; }
+  try {
+    var old = fs.readFileSync(WATCH_PID, 'utf8');
+    if (fs.readFileSync('/proc/' + old + '/cmdline', 'utf8').indexOf('uninstall-watch') >= 0) { process.kill(+old); }
+  } catch (e) { /* none running */ }
+  var script = fs.readFileSync(__dirname + '/uninstall-watch.sh', 'utf8');
+  var child = childProcess.spawn('sh', ['-c', script, 'uninstall-watch', appinfo, '10'].concat(persist.paths),
+    { detached: true, stdio: 'ignore' });
+  child.unref();
+  fs.writeFileSync(WATCH_PID, String(child.pid));
+}
+startUninstallWatch();
 
 console.log('Sendspin WebOS service ready:', SERVICE_ID);

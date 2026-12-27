@@ -1,6 +1,6 @@
 #!/bin/sh
 # package-ipk.sh — build a single webOS IPK containing the Sendspin WebOS app
-# AND the background audio daemon service (com.sendspin.webos.service).
+# AND the background audio daemon service (work.daredoes.sendspinwebos.service).
 #
 # Stages clean app/ and service/ trees (so dev/build/test files, docs, native/,
 # and the repo layout don't leak into the package), then runs ares-package.
@@ -8,7 +8,7 @@
 # Requires a host with ares-cli + node/npx. Run from the repo root.
 set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-SVC="$ROOT/services/com.sendspin.webos.service"
+SVC="$ROOT/services/work.daredoes.sendspinwebos.service"
 STAGE="$ROOT/.ipk-stage"
 DIST="$ROOT/dist"
 
@@ -46,6 +46,7 @@ cp "$SVC/package.json" \
    "$SVC/util.js" \
    "$SVC/mqtt.js" \
    "$SVC/ha-mqtt.js" \
+   "$SVC/uninstall-watch.sh" \
    "$STAGE/service/"
 cp -R "$SVC/node_modules/ws" "$STAGE/service/node_modules/"
 

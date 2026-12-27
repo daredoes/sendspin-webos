@@ -305,11 +305,11 @@
     <script>
         // ----------------------------------------------------------- Luna bridge
         // This UI is a thin client of the background daemon
-        // (com.sendspin.webos.service): it never talks to Music Assistant
+        // (work.daredoes.sendspinwebos.service): it never talks to Music Assistant
         // directly. The service holds the persistent, mixed-audio connection and
         // owns volume (stream-only, see service). We just push config + transport
         // commands and render the status it subscribes us to.
-        var SERVICE = 'luna://com.sendspin.webos.service/';
+        var SERVICE = 'luna://work.daredoes.sendspinwebos.service/';
         var Bridge = window.PalmServiceBridge || window.webOSServiceBridge || null;
 
         function lunaCall(method, params, onResult) {
@@ -365,7 +365,7 @@
         window.elevate = function () {
             var bridge = new Bridge();
             var command = '/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service ' +
-                'com.sendspin.webos.service && pkill -f com.sendspin.webos.service';
+                'work.daredoes.sendspinwebos.service && pkill -f work.daredoes.sendspinwebos.service';
             bridge.onservicecallback = function () { setTimeout(subscribeStatus, 3000); };
             bridge.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: command }));
         };

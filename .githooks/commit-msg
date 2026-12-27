@@ -1,0 +1,5 @@
+#!/bin/sh
+# scripts/release.sh reads the version bump from these prefixes.
+head -1 "$1" | grep -Eq '^((fix|feat|impl|chore|refactor|test|style|infra)(\([^)]*\))?!?:|Merge |Revert )' && exit 0
+echo "commit subject needs a prefix: fix, feat, impl, chore, refactor, test, style or infra (add ! for a breaking change)" >&2
+exit 1

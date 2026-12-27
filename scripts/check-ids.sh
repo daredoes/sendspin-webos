@@ -1,6 +1,6 @@
 #!/bin/sh
 # check-ids.sh — guard against package-ID drift. Fails (non-zero) if:
-#   1. the old "com.sendspin.cinema" id reappears in functional files,
+#   1. an old package id (com.sendspin.cinema or .webos) reappears in functional files,
 #   2. the service id is not the app id + ".service",
 #   3. appinfo.json and the service package.json versions disagree.
 # Run from the repo root (npm run check:ids). POSIX sh.
@@ -12,12 +12,12 @@ fail=0
 # 1. No lingering old id in functional files. docs/ keep the historical record;
 #    the migration helpers (this script + uninstall-tv.sh) reference the old id on
 #    purpose so they can remove a prior install.
-HITS="$(grep -rIl 'com\.sendspin\.cinema' \
+HITS="$(grep -rIlE 'com\.sendspin\.(cinema|webos)' \
   --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.ipk-stage \
-  --exclude-dir=dist --exclude-dir=docs \
-  --exclude=check-ids.sh --exclude=uninstall-tv.sh . || true)"
+  --exclude-dir=dist --exclude-dir=docs --exclude-dir=src \
+  --exclude=check-ids.sh --exclude=uninstall-tv.sh --exclude=README.md . || true)"
 if [ -n "$HITS" ]; then
-  echo "✗ old id 'com.sendspin.cinema' still present in:"; echo "$HITS" | sed 's/^/    /'
+  echo "✗ old package id still present in:"; echo "$HITS" | sed 's/^/    /'
   fail=1
 fi
 

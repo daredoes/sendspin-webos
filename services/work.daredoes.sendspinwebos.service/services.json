@@ -1,9 +1,9 @@
 {
-  "id": "com.sendspin.webos.service",
+  "id": "work.daredoes.sendspinwebos.service",
   "description": "Sendspin WebOS background audio daemon",
   "services": [
     {
-      "name": "com.sendspin.webos.service",
+      "name": "work.daredoes.sendspinwebos.service",
       "description": "Background audio playback + Music Assistant client. Decodes via on-device gstreamer to pulsesink, mixing with live TV/HDMI.",
       "commands": {
         "play": "public",

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const sink = require('../services/com.sendspin.webos.service/gst-sink');
+const sink = require('../services/work.daredoes.sendspinwebos.service/gst-sink');
 
 test('pacatArgs plays S16LE PCM at the stream rate and channel count', () => {
   assert.deepStrictEqual(sink.pacatArgs({ sample_rate: 44100, channels: 2 }), [

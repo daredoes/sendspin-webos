@@ -1,24 +1,14 @@
 #!/bin/sh
-# uninstall-tv.sh — remove a Sendspin app from a webOS TV over root SSH.
-#
-# Mainly the migration helper for the package rename: the old app id
-# (com.sendspin.cinema) stays installed after switching to
-# com.sendspin.webos, so remove it once. Defaults to the OLD id.
-#
-# Same SSH approach + gotchas as deploy-tv.sh (ssh -tt for the streamed Luna
-# response; busybox `timeout` syntax varies by firmware).
-#
-# Usage:
-#   scripts/uninstall-tv.sh [HOST] [PASSWORD] [APP_ID]
-#   TV_HOST=192.168.1.32 TV_PASS=alpine scripts/uninstall-tv.sh
-#   TV_KEY=~/.ssh/lgtv scripts/uninstall-tv.sh   # key auth (default when ~/.ssh/lgtv exists)
+# uninstall-tv.sh [HOST] [PASSWORD] [APP_ID] - remove an app install from a TV.
+# Defaults to com.sendspin.webos, the ID before work.daredoes.sendspinwebos. The
+# saved settings file stays, so the current app picks the settings up.
 #
 set -e
 HOST="${1:-${TV_HOST:-192.168.1.32}}"
 PASS="${2:-${TV_PASS:-alpine}}"
-APP_ID="${3:-${APP_ID:-com.sendspin.cinema}}"
+APP_ID="${3:-${APP_ID:-com.sendspin.webos}}"
 KEY="${TV_KEY:-$HOME/.ssh/lgtv}"
-SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o ServerAliveInterval=10"
 if [ -f "$KEY" ]; then
   tv_tty() { ssh -tt $SSH_OPTS -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes "root@$HOST" "$@"; }
 else

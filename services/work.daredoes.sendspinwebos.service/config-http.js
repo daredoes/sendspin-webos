@@ -40,14 +40,30 @@ function readBody(req, cb) {
 // Gate write endpoints behind the PIN shown on the TV. Accept it from a header or
 // the JSON body. If the service has no PIN set, writes are open (no regression for
 // older setups). Reads (status/discover/page) stay open by design.
-function pinOk(handlers, req, body) {
-  var want = handlers.getPin && handlers.getPin();
-  if (!want) { return true; }
-  var got = req.headers['x-sendspin-pin'] || (body && body.pin);
-  return String(got || '') === String(want);
+// Five wrong PINs close all writes for a minute, so four digits cannot be walked.
+var MAX_WRONG = 5, LOCKOUT_MS = 60000;
+function pinGate() {
+  var wrong = 0, lockedUntil = 0;
+  return function (handlers, req, body) {
+    var want = handlers.getPin && handlers.getPin();
+    if (!want) { return true; }
+    if (Date.now() < lockedUntil) { return false; }
+    var got = req.headers['x-sendspin-pin'] || (body && body.pin);
+    if (String(got || '') === String(want)) { wrong = 0; return true; }
+    if (++wrong >= MAX_WRONG) { wrong = 0; lockedUntil = Date.now() + LOCKOUT_MS; }
+    return false;
+  };
+}
+
+// The state as the LAN may see it. The PIN is shown only on the TV.
+function publicState(state) {
+  var out = {};
+  Object.keys(state || {}).forEach(function (k) { if (k !== 'configPin') { out[k] = state[k]; } });
+  return out;
 }
 
 function start(port, handlers) {
+  var pinOk = pinGate();
   var server = http.createServer(function (req, res) {
     var url = req.url.split('?')[0];
 
@@ -57,7 +73,7 @@ function start(port, handlers) {
       return;
     }
     if (req.method === 'GET' && url === '/api/status') {
-      send(res, 200, { state: handlers.snapshot() });
+      send(res, 200, { state: publicState(handlers.snapshot()) });
       return;
     }
     if (req.method === 'GET' && url === '/api/discover') {
@@ -68,7 +84,7 @@ function start(port, handlers) {
     }
     if (req.method === 'POST' && url === '/api/config') {
       readBody(req, function (body) {
-        if (!pinOk(handlers, req, body)) { send(res, 403, { error: 'wrong PIN (see the TV screen)' }); return; }
+        if (!pinOk(handlers, req, body)) { send(res, 403, { error: 'wrong PIN (see the TV screen; after five tries wait a minute)' }); return; }
         if (!body || !body.server) { send(res, 400, { error: 'server is required' }); return; }
         var state = handlers.applyConfig({
           server: body.server,
@@ -79,7 +95,7 @@ function start(port, handlers) {
           keepAwake: body.keepAwake,
           bootOnStart: body.bootOnStart
         });
-        send(res, 200, { state: state });
+        send(res, 200, { state: publicState(state) });
       });
       return;
     }
@@ -104,7 +120,7 @@ function start(port, handlers) {
     if (req.method === 'POST' && url === '/api/mqtt') {
       readBody(req, function (body) {
         if (!pinOk(handlers, req, body)) { send(res, 403, { error: 'wrong PIN' }); return; }
-        send(res, 200, { state: handlers.setMqtt(body || {}) });
+        send(res, 200, { state: publicState(handlers.setMqtt(body || {})) });
       });
       return;
     }
@@ -119,7 +135,7 @@ function start(port, handlers) {
       readBody(req, function (body) {
         if (!pinOk(handlers, req, body)) { send(res, 403, { error: 'wrong PIN' }); return; }
         handlers.installVisualizer();
-        send(res, 200, { state: handlers.snapshot() });
+        send(res, 200, { state: publicState(handlers.snapshot()) });
       });
       return;
     }

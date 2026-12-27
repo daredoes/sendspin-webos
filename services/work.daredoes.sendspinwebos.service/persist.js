@@ -72,6 +72,7 @@ function save(obj) {
 }
 
 module.exports = {
+  paths: CANDIDATES,
   load: load,
   save: save,
   path: function () { return chosen; },

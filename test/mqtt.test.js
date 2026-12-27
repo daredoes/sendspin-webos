@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const net = require('node:net');
-const mqtt = require('../services/com.sendspin.webos.service/mqtt');
-const ha = require('../services/com.sendspin.webos.service/ha-mqtt');
+const mqtt = require('../services/work.daredoes.sendspinwebos.service/mqtt');
+const ha = require('../services/work.daredoes.sendspinwebos.service/ha-mqtt');
 
 test('parse returns whole packets and keeps the partial tail', () => {
   const big = mqtt.packet(0x30, [mqtt.str('t'), Buffer.alloc(300, 'a')]);

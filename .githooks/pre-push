@@ -1,0 +1,9 @@
+#!/bin/sh
+# A version tag must match the version in appinfo.json at that commit.
+while read -r ref sha _ _; do
+  case "$ref" in refs/tags/v*) ;; *) continue ;; esac
+  case "$sha" in *[!0]*) ;; *) continue ;; esac  # deleting a tag
+  want="${ref#refs/tags/v}"
+  have="$(git show "$sha:appinfo.json" | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p')"
+  [ "$want" = "$have" ] || { echo "tag v$want but appinfo.json says $have: use scripts/release.sh" >&2; exit 1; }
+done

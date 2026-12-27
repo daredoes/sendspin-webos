@@ -1,6 +1,6 @@
 {
-    "id": "com.sendspin.webos",
-    "version": "1.0.1",
+    "id": "work.daredoes.sendspinwebos",
+    "version": "1.4.2",
     "vendor": "Open Source",
     "type": "web",
     "main": "index.html",

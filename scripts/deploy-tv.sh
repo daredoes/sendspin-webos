@@ -35,13 +35,13 @@ set -e
 
 HOST="${1:-${TV_HOST:-192.168.1.32}}"
 PASS="${2:-${TV_PASS:-alpine}}"
-APP_ID="${APP_ID:-com.sendspin.webos}"
+APP_ID="${APP_ID:-work.daredoes.sendspinwebos}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APPDIR="/media/developer/apps/usr/palm/applications/$APP_ID"
 REMOTE_IPK="/media/developer/${APP_ID}.deploy.ipk"
 
 KEY="${TV_KEY:-$HOME/.ssh/lgtv}"
-SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o ServerAliveInterval=10"
 if [ -f "$KEY" ]; then
   SSH_OPTS="$SSH_OPTS -i $KEY -o IdentitiesOnly=yes -o BatchMode=yes"
   ssh_run()  { ssh  $SSH_OPTS "root@$HOST" "$@"; }
@@ -87,8 +87,16 @@ if echo "$OUT" | grep -q '"state": "installed"'; then
   echo "[deploy] ✅ installed — index.html now ${SIZE:-?} bytes on TV"
   # A reinstall drops the service's elevation, which it needs to change system settings.
   ELEVATE=/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service
-  ssh_run "[ -x $ELEVATE ] && $ELEVATE com.sendspin.webos.service >/dev/null 2>&1 && echo '[deploy] service elevated'" | tr -d '\r' || true
-  echo "[deploy] relaunch the app on the TV to load the new build."
+  ssh_run "[ -x $ELEVATE ] && $ELEVATE work.daredoes.sendspinwebos.service >/dev/null 2>&1 && echo '[deploy] service elevated'" | tr -d '\r' || true
+  # The running service keeps the old code until it is restarted.
+  ssh_run sh -s <<'RESTART'
+for p in /proc/[0-9]*; do
+  grep -qa work.daredoes.sendspinwebos.service "$p/cmdline" 2>/dev/null && kill "${p#/proc/}" 2>/dev/null
+done
+sleep 2
+luna-send -n 1 luna://work.daredoes.sendspinwebos.service/status '{}' >/dev/null 2>&1
+RESTART
+  echo "[deploy] service restarted; relaunch the app on the TV to load the new screen."
 else
   echo "[deploy] ❌ did not reach state \"installed\" — full stream:"
   echo "$OUT"

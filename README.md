@@ -13,11 +13,29 @@ isn't in the foreground**.
 > and adds LAN setup, on-device audio decoding, persistence, full-remote navigation,
 > and a keep-the-TV-awake option.
 
+## Install from Homebrew Channel
+
+The app is not in the main Homebrew Channel store. Add this repository instead (rooted TVs):
+
+1. Open **Homebrew Channel** → **Settings** → **Add repository**.
+2. Enter `https://github.com/daredoes/sendspin-webos/releases/latest/download/apps.json`
+3. Install **Sendspin WebOS** from the list. Updates show up there too.
+4. Open the app. If it shows **Enable full control**, select it. The service needs root to
+   freeze the visualizer and to hold the no-signal power off.
+5. Enter your MQTT broker to set up the rest from Home Assistant.
+
+Version 2.0.0 changed the app ID to `work.daredoes.sendspinwebos`. If you have an older
+install (`com.sendspin.webos`), install the new app, then uninstall the old one. Your settings
+carry over.
+
+**Uninstalling:** remove the app in the TV's app list. Within a minute the service restores
+the no-signal power off setting and deletes the saved logins.
+
 ---
 
 ## ✨ Features
 
-* **Background audio daemon.** A webOS JS Service (`com.sendspin.webos.service`) holds
+* **Background audio daemon.** A webOS JS Service (`work.daredoes.sendspinwebos.service`) holds
   a single, authenticated WebSocket to Music Assistant and stays resident via a
   keep-alive activity — playback and connection survive the UI being backgrounded.
 * **Audio mixed with live TV.** Audio is decoded **on-device with gstreamer**
@@ -58,7 +76,7 @@ flowchart TD
     subgraph TV["LG webOS TV"]
         UI["index.html — thin UI<br/>(D-pad nav, media keys,<br/>keep-awake checkbox)"]
         WEB["LAN config page<br/>http://&lt;tv&gt;:3917<br/>(+ mDNS scan)"]
-        SVC["com.sendspin.webos.service<br/>(resident JS daemon)"]
+        SVC["work.daredoes.sendspinwebos.service<br/>(resident JS daemon)"]
         GST["gstreamer → pulsesink"]
         SS["tvpower screensaver veto<br/>(keep-awake)"]
         PERSIST["/media/internal<br/>persisted config"]
@@ -81,7 +99,7 @@ flowchart TD
 | Path | What it is |
 | --- | --- |
 | `index.html` | The cinema UI (thin Luna client). |
-| `services/com.sendspin.webos.service/` | Background daemon: MA client (`sendspin-core.js`), gstreamer sink (`gst-sink.js`), LAN config server (`config-http.js`), mDNS discovery (`mdns-discover.js`), persistence (`persist.js`). |
+| `services/work.daredoes.sendspinwebos.service/` | Background daemon: MA client (`sendspin-core.js`), gstreamer sink (`gst-sink.js`), LAN config server (`config-http.js`), mDNS discovery (`mdns-discover.js`), persistence (`persist.js`). |
 | `native/audio-helper/` | Phase-1 research spike (C/PulseAudio) that proved background audio mixes with live HDMI. Not shipped — production uses gstreamer. |
 | `package-ipk.sh` | Builds a **single IPK** containing both the app and the service. |
 | `scripts/deploy-tv.sh` | One-command build → copy → install over root SSH (see below). |
@@ -137,12 +155,12 @@ Switching to another input or app turns the screen back on and closes projectM.
 Open it on demand:
 
 - **Home screen:** projectM's own tile.
-- **Luna:** `luna-send -n 1 luna://com.sendspin.webos.service/showVisualizer '{}'`
+- **Luna:** `luna-send -n 1 luna://work.daredoes.sendspinwebos.service/showVisualizer '{}'`
   (`{"screensaver":false}` opens it as a normal app).
 - **Remote button** with [lginputhook](https://github.com/webosbrew/lginputhook): its `launch`
   action cannot pass parameters, so bind an `exec` action, for example in
   `/home/root/.config/lginputhook/keybinds.json`:
-  `"398": {"action": "exec", "command": "luna-send -n 1 luna://com.sendspin.webos.service/showVisualizer '{}'"}`
+  `"398": {"action": "exec", "command": "luna-send -n 1 luna://work.daredoes.sendspinwebos.service/showVisualizer '{}'"}`
 - **Home Assistant:** `webostv.command` with `command: system.launcher/launch` and
   `payload: {id: com.daredoes.projectm, params: {screensaver: true}}`.
 
@@ -173,7 +191,7 @@ a TV as a speaker without the picture:
 ### Build the IPK
 ```bash
 ./package-ipk.sh
-# -> dist/com.sendspin.webos_<version>_all.ipk  (app + service in one package)
+# -> dist/work.daredoes.sendspinwebos_<version>_all.ipk  (app + service in one package)
 ```
 
 ### Install it
@@ -181,7 +199,7 @@ a TV as a speaker without the picture:
 **Option A — ares-cli (dev key):**
 ```bash
 ares-setup-device                       # add your TV (IP, port 9922, user 'prisoner')
-ares-install -d <YOUR_DEVICE> dist/com.sendspin.webos_*.ipk
+ares-install -d <YOUR_DEVICE> dist/work.daredoes.sendspinwebos_*.ipk
 ```
 
 **Option B — root SSH helper (`scripts/deploy-tv.sh`):**
@@ -245,3 +263,24 @@ Music Assistant often hides newly discovered custom web players by default:
 If this made your home theater better, consider buying me a coffee!
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/daredoes)
+
+## Releasing
+
+`npm run release` picks the next version from the commit prefixes, tags it and publishes the
+GitHub release. `npm install` turns on the hooks in `.githooks/`, which check the prefixes
+and that a version tag matches `appinfo.json`.
+
+## Credits
+
+| Project | What is used | License |
+|---|---|---|
+| [Sendspin Cinema](https://github.com/zonya/sendspin-cinema-webos) by zonya | The original web app this is forked from | GPL-3.0 |
+| [sendspin-js](https://github.com/Sendspin/sendspin-js) | The Sendspin client, `sendspin-lib.js` and the service core built from it | Apache-2.0 |
+| [ws](https://github.com/websockets/ws) | WebSocket client bundled with the service | MIT |
+| [Vibrant.js](https://github.com/jariz/vibrant.js) | Accent color from album art, `Vibrant.min.js` | MIT |
+| [projectM](https://github.com/projectM-visualizer/projectm), in [projectm-webos](https://github.com/daredoes/projectm-webos) | The visualizer, downloaded as a separate app | LGPL-2.1 (library), GPL-3.0 (app) |
+| [Music Assistant](https://music-assistant.io/) | The music server this plays from | Apache-2.0 |
+| [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) | Install, updates and root elevation | GPL-3.0 |
+
+Not affiliated with LG, Music Assistant or the projects above. Licensed under GPL-3.0; see
+[LICENSE](LICENSE).

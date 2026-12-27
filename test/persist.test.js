@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const persist = require('../services/com.sendspin.webos.service/persist');
+const persist = require('../services/work.daredoes.sendspinwebos.service/persist');
 
 test('writeAtomic replaces a read-only config file', () => {
   const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'persist-')), 'cfg.json');

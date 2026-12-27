@@ -1,6 +1,6 @@
 {
-  "name": "com.sendspin.webos.service",
-  "version": "1.0.1",
+  "name": "work.daredoes.sendspinwebos.service",
+  "version": "1.4.2",
   "description": "Sendspin WebOS background audio daemon (Music Assistant client + gstreamer sink)",
   "main": "service.js",
   "engines": {

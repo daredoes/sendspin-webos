@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');
-const configHttp = require('../services/com.sendspin.webos.service/config-http');
+const configHttp = require('../services/work.daredoes.sendspinwebos.service/config-http');
 
 function request(port, method, path, body, headers) {
   return new Promise((resolve, reject) => {
@@ -49,7 +49,7 @@ test('config-http routes, PIN gating, and handler wiring', async () => {
   // Reads are open (no PIN needed).
   const status = await request(port, 'GET', '/api/status');
   assert.strictEqual(status.status, 200);
-  assert.strictEqual(status.json.state.configPin, '1234');
+  assert.strictEqual(status.json.state.configPin, undefined);
 
   const page = await request(port, 'GET', '/');
   assert.strictEqual(page.status, 200);
@@ -103,5 +103,28 @@ test('config-http leaves writes open when no PIN is set', async () => {
   const res = await request(port, 'POST', '/api/keepawake', { keepAwake: true });
   assert.strictEqual(res.status, 200);
   assert.strictEqual(calls.keep, true);
+  server.close();
+});
+
+test('config-http never serves the PIN and locks out guessing', async () => {
+  const calls = { keep: 0 };
+  const server = await startServer({
+    snapshot: () => ({ status: 'idle', configPin: '1234' }),
+    discover: (cb) => cb(null, []),
+    applyConfig: () => ({ configPin: '1234' }),
+    setKeepAwake: () => { calls.keep++; return true; },
+    setMqtt: () => ({ configPin: '1234' }),
+    getPin: () => '1234'
+  });
+  const port = server.address().port;
+  const status = await request(port, 'GET', '/api/status');
+  const config = await request(port, 'POST', '/api/config', { pin: '1234', server: 'x' });
+  const mqtt = await request(port, 'POST', '/api/mqtt', { pin: '1234' });
+  for (const res of [status, config, mqtt]) { assert.ok(!JSON.stringify(res).includes('1234')); }
+
+  for (let i = 0; i < 5; i++) { await request(port, 'POST', '/api/keepawake', { pin: '0000' }); }
+  const locked = await request(port, 'POST', '/api/keepawake', { pin: '1234' });
+  assert.strictEqual(locked.status, 403);
+  assert.strictEqual(calls.keep, 0);
   server.close();
 });

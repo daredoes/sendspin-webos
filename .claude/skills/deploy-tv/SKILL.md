@@ -9,9 +9,13 @@ One command does everything (build → copy → install → verify):
 
 ```sh
 scripts/deploy-tv.sh [HOST] [PASSWORD]
-# defaults: HOST=192.168.1.32  APP_ID=com.sendspin.webos  KEY=~/.ssh/lgtv
+# defaults: HOST=192.168.1.32  APP_ID=work.daredoes.sendspinwebos  KEY=~/.ssh/lgtv
 # env: TV_HOST, TV_KEY, TV_PASS, APP_ID, SKIP_BUILD=1 (reuse existing dist/*.ipk)
 ```
+
+The script restarts the service after installing. A manual install does not, so the old
+code keeps running until the service process is killed and a `status` call starts it again.
+An install also drops the service's root elevation; the script re-runs `elevate-service`.
 
 ## Auth: key first, password only as a fallback
 
@@ -49,14 +53,14 @@ instead.
 - **Copy the IPK to the TV first.** `dev/install` reads `ipkUrl` from the TV
   filesystem (`scp` to `/media/developer/`), not from the host.
 - **Verify by size/marker.** Installed app lives at
-  `/media/developer/apps/usr/palm/applications/com.sendspin.webos/`. A stale
+  `/media/developer/apps/usr/palm/applications/work.daredoes.sendspinwebos/`. A stale
   install leaves the old `index.html` size; `grep -c <marker>` confirms the new
   code landed. Success state in the stream is `"state": "installed"`.
 
 ## Manual fallback
 
 ```sh
-H=192.168.1.32; A=com.sendspin.webos
+H=192.168.1.32; A=work.daredoes.sendspinwebos
 S="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i $HOME/.ssh/lgtv -o IdentitiesOnly=yes"
 ./package-ipk.sh
 scp $S dist/*.ipk root@$H:/media/developer/x.ipk
