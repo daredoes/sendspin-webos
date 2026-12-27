@@ -44,6 +44,8 @@ cp "$SVC/package.json" \
    "$SVC/config-http.js" \
    "$SVC/persist.js" \
    "$SVC/util.js" \
+   "$SVC/mqtt.js" \
+   "$SVC/ha-mqtt.js" \
    "$STAGE/service/"
 cp -R "$SVC/node_modules/ws" "$STAGE/service/node_modules/"
 

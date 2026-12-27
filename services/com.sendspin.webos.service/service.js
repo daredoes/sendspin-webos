@@ -26,6 +26,7 @@ var maLogin = require('./ma-login');
 var mdns = require('./mdns-discover');
 var configHttp = require('./config-http');
 var persist = require('./persist');
+var haMqtt = require('./ha-mqtt');
 var util = require('./util');
 var os = require('os');
 var path = require('path');
@@ -76,6 +77,7 @@ var state = {
   keepAwake: false,        // when true, veto the TV screensaver so the panel stays on
   visualizerScreensaver: false, // when true, open the projectM visualizer instead of the screensaver while playing
   tvVolume: false,         // when true, MA volume drives the TV volume and the stream plays at full level
+  mqtt: null,              // { host, port, username, password } of the Home Assistant broker
   configPin: null,         // 4-digit PIN required to change config from the LAN page
   retrying: false,         // true while a reconnect is scheduled after a failure
   nextRetryMs: null,       // backoff delay of the pending reconnect, if any
@@ -205,6 +207,7 @@ function startForegroundWatch() {
       if (!appId || appId === foregroundAppId) { return; }
       var previous = foregroundAppId;
       foregroundAppId = appId;
+      if (bridge) { bridge.update(); }
       if (util.shouldWakeScreen(previous, appId, VISUALIZER_ID)) {
         // Fails harmlessly when the screen is already on.
         lunaSend(SS_TURNON, {}, function (p) { dbg('wake on ' + appId + ' ' + JSON.stringify(p)); });
@@ -220,6 +223,7 @@ function startForegroundWatch() {
       dbg('power ' + JSON.stringify(m && m.payload));
       if (!st) { return; }
       screenOff = st === 'Screen Off';
+      if (bridge) { bridge.update(); }
       freezeHiddenVisualizer();
     });
   } catch (e) { dbg('foreground watch failed ' + e); }
@@ -351,6 +355,8 @@ function snapshot() {
     keepAwake: state.keepAwake,
     visualizerScreensaver: state.visualizerScreensaver,
     tvVolume: state.tvVolume,
+    mqttServer: state.mqtt ? state.mqtt.host : null,
+    mqttConnected: !!(bridge && bridge.isConnected()),
     configPin: state.configPin,      // shown on the TV; required by the LAN page
     retrying: state.retrying,
     nextRetryMs: state.nextRetryMs,
@@ -362,6 +368,7 @@ function snapshot() {
 }
 
 function pushStatus() {
+  if (bridge) { bridge.update(); }
   for (var i = statusSubscribers.length - 1; i >= 0; i--) {
     try {
       statusSubscribers[i].respond({ returnValue: true, subscribed: true, state: snapshot() });
@@ -417,6 +424,88 @@ function setNoSignalAutoOff(v) {
   lunaSend(SETTINGS + 'setSystemSettings', { category: 'time', settings: { noSignalAutoOff: v } }, function (p) {
     dbg('noSignalAutoOff set ' + v + ' ' + JSON.stringify(p));
   });
+}
+
+/* ------------------------------------------------------ Home Assistant (MQTT) */
+var bridge = null;
+
+// The address of the LAN interface, which names this TV across restarts.
+function lanMac() {
+  var ifaces = os.networkInterfaces();
+  var ip = lanIp();
+  for (var name in ifaces) {
+    var addrs = ifaces[name] || [];
+    for (var i = 0; i < addrs.length; i++) {
+      if (addrs[i].address === ip) { return addrs[i].mac; }
+    }
+  }
+  return null;
+}
+
+function socTemperature() {
+  try { return Math.round(Number(fs.readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8')) / 1000); }
+  catch (e) { return null; }
+}
+
+function onOff(v) { return v ? 'ON' : 'OFF'; }
+
+function bridgeValues() {
+  return {
+    screen: onOff(!screenOff),
+    visualizer_screensaver: onOff(state.visualizerScreensaver),
+    tv_volume: onOff(state.tvVolume),
+    app: foregroundAppId,
+    status: state.status,
+    temperature: socTemperature()
+  };
+}
+
+function bridgeCommand(key, payload) {
+  var on = payload === 'ON';
+  if (key === 'screen') {
+    lunaSend(on ? SS_TURNON : SS_TURNOFF, {}, function (p) { dbg('mqtt screen ' + payload + ' ' + JSON.stringify(p)); });
+  } else if (key === 'visualizer_screensaver') {
+    setVisualizerScreensaver(on);
+  } else if (key === 'tv_volume') {
+    setTvVolume(on);
+  } else if (key === 'visualizer') {
+    lunaSend(SS_TURNON, {}, function () {});
+    launchVisualizer(true);
+  } else if (key === 'screensaver') {
+    startVisualizerScreensaver();
+  }
+}
+
+// (Re)connects to the configured broker. The network may not be up yet at boot.
+function startBridge() {
+  if (bridge) { bridge.end(); bridge = null; }
+  if (!state.mqtt) { return; }
+  var mac = lanMac();
+  if (!mac) { setTimeout(startBridge, 10000); return; }
+  bridge = haMqtt.start({
+    host: state.mqtt.host,
+    port: state.mqtt.port,
+    username: state.mqtt.username,
+    password: state.mqtt.password,
+    mac: mac,
+    name: state.playerName,
+    version: require('./package.json').version,
+    read: bridgeValues,
+    command: bridgeCommand,
+    log: dbg
+  });
+}
+
+setInterval(function () { if (bridge) { bridge.update(); } }, 30000);
+
+// Replaces the broker settings as a whole, so a stored password never goes to a new host.
+function setMqtt(p) {
+  state.mqtt = p && p.host
+    ? { host: p.host, port: Number(p.port) || 1883, username: p.username || '', password: p.password || '' }
+    : null;
+  savePersist();
+  startBridge();
+  return snapshot();
 }
 
 /* ----------------------------------------------------------------- sink */
@@ -583,6 +672,7 @@ function savePersist() {
     keepAwake: state.keepAwake,
     visualizerScreensaver: state.visualizerScreensaver,
     tvVolume: state.tvVolume,
+    mqtt: state.mqtt,
     configPin: state.configPin
   });
 }
@@ -721,6 +811,7 @@ configHttp.start(CONFIG_HTTP_PORT, {
   setKeepAwake: setKeepAwake,
   setBootOnStart: setBootOnStart,
   setTvVolume: setTvVolume,
+  setMqtt: setMqtt,
   getPin: function () { return state.configPin; }
 });
 startKeepAlive();
@@ -761,6 +852,7 @@ setInterval(function () {
     if (typeof saved.tvVolume === 'boolean') { state.tvVolume = saved.tvVolume; }
     if (saved.configPin) { state.configPin = String(saved.configPin); }
     state.server = saved.server || null;
+    state.mqtt = saved.mqtt || null;
     state.username = saved.username || null;
     state.password = saved.password || null;
     dbg('restored persisted config server=' + state.server + ' (' + persist.path() + ')');
@@ -772,6 +864,7 @@ setInterval(function () {
   // Honor the boot-autostart flag (registers/cancels the boot activity).
   if (state.bootOnStart) { createBootActivity(); } else { removeBootActivity(); }
   if (state.server) { connect(); }
+  startBridge();
 })();
 
 console.log('Sendspin WebOS service ready:', SERVICE_ID);

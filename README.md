@@ -103,6 +103,20 @@ Each GitHub release publishes a Homebrew Channel repository index next to the IP
 2. Find **Sendspin WebOS** in the app list and install it. Updates arrive the same way
    when a new release is published.
 
+### Home Assistant over MQTT
+
+Give the service your broker and the TV appears in Home Assistant as one device, through MQTT
+discovery: screen, visualizer screensaver and TV volume switches, visualizer and screensaver
+buttons, and foreground app, player status and SoC temperature sensors. It reads `unavailable`
+while the TV is in standby.
+
+```sh
+curl http://<tv-ip>:3917/api/mqtt -H 'X-Sendspin-Pin: <pin>' \
+  -d '{"host":"<broker-ip>","port":1883,"username":"<user>","password":"<password>"}'
+```
+
+An empty `host` turns it off. The password is stored in plain text on the TV.
+
 ### Visualizer screensaver
 
 Install [projectM for webOS](https://github.com/daredoes/projectm-webos) (`com.daredoes.projectm`),

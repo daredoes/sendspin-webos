@@ -7,7 +7,7 @@
     "package": "./package-ipk.sh",
     "deploy": "./scripts/deploy-tv.sh",
     "uninstall": "./scripts/uninstall-tv.sh",
-    "lint": "eslint --no-eslintrc -c .eslintrc.json \"services/com.sendspin.webos.service/service.js\" \"services/com.sendspin.webos.service/config-http.js\" \"services/com.sendspin.webos.service/gst-sink.js\" \"services/com.sendspin.webos.service/ma-login.js\" \"services/com.sendspin.webos.service/mdns-discover.js\" \"services/com.sendspin.webos.service/node-env.js\" \"services/com.sendspin.webos.service/persist.js\" \"services/com.sendspin.webos.service/util.js\"",
+    "lint": "eslint --no-eslintrc -c .eslintrc.json \"services/com.sendspin.webos.service/service.js\" \"services/com.sendspin.webos.service/config-http.js\" \"services/com.sendspin.webos.service/gst-sink.js\" \"services/com.sendspin.webos.service/ma-login.js\" \"services/com.sendspin.webos.service/mdns-discover.js\" \"services/com.sendspin.webos.service/node-env.js\" \"services/com.sendspin.webos.service/persist.js\" \"services/com.sendspin.webos.service/util.js\" \"services/com.sendspin.webos.service/mqtt.js\" \"services/com.sendspin.webos.service/ha-mqtt.js\"",
     "test": "node --test test/*.test.js",
     "check:ids": "./scripts/check-ids.sh",
     "ci": "npm run check:ids && npm run lint && npm test"

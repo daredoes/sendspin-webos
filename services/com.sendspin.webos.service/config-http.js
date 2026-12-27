@@ -16,6 +16,7 @@
  *   setKeepAwake:function(bool) -> bool,
  *   setBootOnStart:function(bool) -> bool,
  *   setTvVolume:function(bool) -> bool,
+ *   setMqtt:    function({host, port, username, password}) -> state object,
  *   getPin:function() -> string|null   (writes require this PIN when set)
  * }
  * Returns the http.Server (or null if it could not bind).
@@ -95,6 +96,13 @@ function start(port, handlers) {
         if (!pinOk(handlers, req, body)) { send(res, 403, { error: 'wrong PIN' }); return; }
         var on = handlers.setTvVolume(!!(body && body.tvVolume));
         send(res, 200, { tvVolume: on });
+      });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/mqtt') {
+      readBody(req, function (body) {
+        if (!pinOk(handlers, req, body)) { send(res, 403, { error: 'wrong PIN' }); return; }
+        send(res, 200, { state: handlers.setMqtt(body || {}) });
       });
       return;
     }
