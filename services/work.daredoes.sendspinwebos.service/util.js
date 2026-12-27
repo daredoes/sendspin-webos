@@ -78,7 +78,15 @@ function noSignal(status) {
   });
 }
 
+// An HDMI input on the main screen that is receiving a picture.
+function liveHdmi(status) {
+  return ((status && status.video) || []).some(function (v) {
+    return v.sink === 'MAIN' && /^com\.webos\.app\.hdmi/.test(v.appId) && v.connectedSource === 'HDMI';
+  });
+}
+
 module.exports = {
+  liveHdmi: liveHdmi,
   noSignal: noSignal,
   repoPackage: repoPackage,
   shouldWakeScreen: shouldWakeScreen,

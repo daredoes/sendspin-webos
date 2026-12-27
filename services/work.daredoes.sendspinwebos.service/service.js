@@ -130,6 +130,7 @@ var SS_RESPONSE = 'luna://com.webos.service.tvpower/power/responseScreenSaverReq
 var SS_TURNON = 'luna://com.webos.service.tvpower/power/turnOnScreen';
 var SS_TURNOFF = 'luna://com.webos.service.tvpower/power/turnOffScreen';
 var SS_CLIENT = 'work.daredoes.sendspinwebos.service';
+var VIDEO_STATUS = 'luna://com.webos.service.videooutput/getStatus';
 var screenSaverSub = null;
 
 function startScreenSaverGuard() {
@@ -140,11 +141,17 @@ function startScreenSaverGuard() {
       var p = (m && m.payload) || {};
       // Fired when the TV is about to start its screensaver. Respond before it
       // times out: veto (ack:false) while keepAwake is on, or with the visualizer
-      // screensaver on (then open the visualizer in its place); else allow.
+      // screensaver on; else allow. The visualizer opens in its place unless an HDMI
+      // input has a picture, since the request follows remote inactivity alone.
       if (p.state === 'Active' && p.timestamp != null) {
         var visualizer = state.visualizerScreensaver;
         service.call(SS_RESPONSE, { clientName: SS_CLIENT, ack: !(state.keepAwake || visualizer), timestamp: p.timestamp }, function () {});
-        if (visualizer) { startVisualizerScreensaver(); }
+        if (visualizer) {
+          lunaSend(VIDEO_STATUS, {}, function (v) {
+            dbg('screensaver request, live HDMI ' + util.liveHdmi(v));
+            if (!util.liveHdmi(v)) { startVisualizerScreensaver(); }
+          });
+        }
       }
     });
     screenSaverSub.on('cancel', function () { screenSaverSub = null; });
@@ -485,7 +492,7 @@ var noSignalSince = null;
 
 setInterval(function () {
   if (!state.visualizerScreensaver) { noSignalSince = null; return; }
-  lunaSend('luna://com.webos.service.videooutput/getStatus', {}, function (p) {
+  lunaSend(VIDEO_STATUS, {}, function (p) {
     if (!util.noSignal(p)) { noSignalSince = null; return; }
     if (noSignalSince === null) { noSignalSince = Date.now(); }
     if (Date.now() - noSignalSince < NO_SIGNAL_MS) { return; }

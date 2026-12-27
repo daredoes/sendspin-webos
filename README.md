@@ -149,6 +149,9 @@ native MilkDrop-style visualizer that reacts to whatever the TV plays. Install o
 opens projectM in screensaver mode instead, then turns the screen off. Any key other than the
 arrows, or a pointer click, closes it and returns to the previous input.
 
+When the TV asks to start its screensaver while an HDMI input has a picture, the service keeps the picture on screen.
+The TV asks after an hour without remote input, even during a movie.
+
 While the screen is off, the elevated service freezes projectM so it stops using the GPU.
 Switching to another input or app turns the screen back on and closes projectM.
 

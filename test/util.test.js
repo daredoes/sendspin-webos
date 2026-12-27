@@ -76,3 +76,11 @@ test('noSignal is an HDMI input in front without a picture', () => {
   assert.strictEqual(util.noSignal(main('com.daredoes.projectm', 'JPEG')), false);
   assert.strictEqual(util.noSignal({ returnValue: false }), false);
 });
+
+test('liveHdmi is an HDMI input in front with a picture', () => {
+  const main = (appId, connectedSource) => ({ video: [{ sink: 'MAIN', appId, connectedSource }] });
+  assert.strictEqual(util.liveHdmi(main('com.webos.app.hdmi2', 'HDMI')), true);
+  assert.strictEqual(util.liveHdmi(main('com.webos.app.hdmi2', 'JPEG')), false);
+  assert.strictEqual(util.liveHdmi(main('com.daredoes.projectm', 'HDMI')), false);
+  assert.strictEqual(util.liveHdmi({ returnValue: false }), false);
+});
