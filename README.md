@@ -139,6 +139,24 @@ curl http://<tv-ip>:3917/api/mqtt -H 'X-Sendspin-Pin: <pin>' \
 
 An empty `host` turns it off. The password is stored in plain text on the TV.
 
+### Party mode
+
+Off by default. Home Assistant gets one switch or select per setting. To change a TV's defaults,
+put a JSON file at `/media/developer/sendspin-party.json`; a toggle set from Home Assistant wins
+over the file from then on.
+
+```json
+{ "enabled": false, "screen": true, "qr": true, "toasts": true, "remote": false, "presets": "all",
+  "keys": { "ok": "skip", "up": "volume_up", "down": "volume_down", "left": "preset_previous", "right": "preset_next" } }
+```
+
+`enabled` opens the visualizer and blocks the screensaver; `screen` keeps the panel on. The
+`qr` and `toasts` draw the Music Assistant Party guest code and song messages
+on the visualizer (the code needs guest access turned on in the Party plugin). `remote` makes the
+`keys` above apply while the visualizer is on screen; actions are `skip`, `volume_up`,
+`volume_down`, `preset_next`, `preset_previous` and `none`. `presets` is `all` or `favorites`.
+This needs a visualizer build with party support.
+
 ### Visualizer screensaver
 
 [projectM for webOS](https://github.com/daredoes/projectm-webos) (`com.daredoes.projectm`) is a
