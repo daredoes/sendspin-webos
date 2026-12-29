@@ -37,7 +37,7 @@ cp "$SVC/package.json" \
    "$SVC/services.json" \
    "$SVC/service.js" \
    "$SVC/sendspin-core.js" \
-   "$SVC/node-env.js" \
+   "$SVC/node-env.js" "$SVC/party.js" "$SVC/party-feed.js" \
    "$SVC/gst-sink.js" \
    "$SVC/ma-login.js" \
    "$SVC/mdns-discover.js" \
@@ -48,7 +48,7 @@ cp "$SVC/package.json" \
    "$SVC/ha-mqtt.js" \
    "$SVC/uninstall-watch.sh" \
    "$STAGE/service/"
-cp -R "$SVC/node_modules/ws" "$STAGE/service/node_modules/"
+cp -R "$SVC/node_modules/ws" "$SVC/node_modules/qrcode-generator" "$STAGE/service/node_modules/"
 
 # 3b. Single version source: stamp the staged service package.json with the app's
 #     version (appinfo.json) so the two can never drift in the shipped IPK.

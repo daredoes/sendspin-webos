@@ -27,6 +27,9 @@ var mdns = require('./mdns-discover');
 var configHttp = require('./config-http');
 var persist = require('./persist');
 var haMqtt = require('./ha-mqtt');
+var party = require('./party');
+var partyFeed = require('./party-feed');
+var qrcode = require('qrcode-generator');
 var util = require('./util');
 var os = require('os');
 var path = require('path');
@@ -78,6 +81,7 @@ var state = {
   visualizerScreensaver: false, // when true, open the projectM visualizer instead of the screensaver while playing
   tvVolume: false,         // when true, MA volume drives the TV volume and the stream plays at full level
   mqtt: null,              // { host, port, username, password } of the Home Assistant broker
+  party: {},               // party mode toggles set from Home Assistant; see party.js
   configPin: null,         // 4-digit PIN required to change config from the LAN page
   retrying: false,         // true while a reconnect is scheduled after a failure
   nextRetryMs: null,       // backoff delay of the pending reconnect, if any
@@ -145,8 +149,8 @@ function startScreenSaverGuard() {
       // input has a picture, since the request follows remote inactivity alone.
       if (p.state === 'Active' && p.timestamp != null) {
         var visualizer = state.visualizerScreensaver;
-        service.call(SS_RESPONSE, { clientName: SS_CLIENT, ack: !(state.keepAwake || visualizer), timestamp: p.timestamp }, function () {});
-        if (visualizer) {
+        service.call(SS_RESPONSE, { clientName: SS_CLIENT, ack: !(state.keepAwake || visualizer || partySettings().enabled), timestamp: p.timestamp }, function () {});
+        if (visualizer && !partySettings().enabled) {
           lunaSend(VIDEO_STATUS, {}, function (v) {
             dbg('screensaver request, live HDMI ' + util.liveHdmi(v));
             if (!util.liveHdmi(v)) { startVisualizerScreensaver(); }
@@ -285,6 +289,96 @@ function startVisualizerScreensaver() {
   setTimeout(function () {
     lunaSend(SS_TURNOFF, {}, function (p) { dbg('screen off ' + JSON.stringify(p)); });
   }, 5000);
+}
+
+/* ------------------------------------------------------------- party mode */
+function partySettings() {
+  return party.merge(party.readFile(), state.party);
+}
+
+/* The visualizer runs jailed, so it reads what to show from one file and asks for
+ * actions through another. */
+var PARTY_STATE = '/media/developer/projectm-webos-party';
+var PARTY_ACTION = '/media/developer/projectm-webos-party-action';
+var feed = null, partyQr = null, partyUrl = null, partyToast = null, partyToastSeq = 0;
+var partyWritten = null, partyTimer = null, lastAction = null;
+
+function encodeQr(text) {
+  var qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  var size = qr.getModuleCount(), bits = '';
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) { bits += qr.isDark(y, x) ? '1' : '0'; }
+  }
+  return { size: size, bits: bits };
+}
+
+function writePartyState() {
+  var text = party.render(partySettings(), partyQr, partyToast);
+  if (text === partyWritten) { return; }
+  try { persist.writeAtomic(PARTY_STATE, text); partyWritten = text; } catch (e) { dbg('party state ' + e); }
+}
+
+function readAction() {
+  try { return fs.readFileSync(PARTY_ACTION, 'utf8').trim(); } catch (e) { return ''; }
+}
+
+// Each request is "<sequence> <action>"; anything else is ignored.
+function runPartyAction() {
+  var text = readAction();
+  if (text === lastAction) { return; }
+  lastAction = text;
+  var action = text.split(' ')[1];
+  if (action === 'skip' && feed) { feed.skip(); }
+  else if (action === 'volume_up') { lunaSend(TV_VOL + 'volumeUp', {}, function () {}); }
+  else if (action === 'volume_down') { lunaSend(TV_VOL + 'volumeDown', {}, function () {}); }
+}
+
+// Starts or stops the Music Assistant feed to match the settings and the server login.
+function syncPartyFeed() {
+  if (feed) { feed.end(); feed = null; }
+  clearInterval(partyTimer);
+  partyQr = partyUrl = partyToast = null;
+  if (partySettings().enabled && state.server) {
+    var base = buildBaseUrl(state.server);
+    lastAction = readAction(); // a request left from last time is not run again
+    partyTimer = setInterval(function () { runPartyAction(); writePartyState(); }, 500);
+    feed = partyFeed.start({
+      hostPort: base.replace(/^\w+:\/\//, ''),
+      username: state.username,
+      password: state.password,
+      onUrl: function (url) {
+        if (url === partyUrl) { return; }
+        partyUrl = url;
+        partyQr = url ? encodeQr(url) : null;
+      },
+      onToast: function (text) { partyToast = { seq: ++partyToastSeq, text: text }; writePartyState(); },
+      log: dbg
+    });
+  }
+  writePartyState();
+}
+
+// Shows the visualizer, with the panel on or off.
+function applyParty() {
+  var settings = partySettings();
+  if (!settings.enabled) { lunaSend(SS_TURNON, {}, function () {}); return; }
+  lunaSend(SS_TURNON, {}, function () {});
+  launchVisualizer(false);
+  if (!settings.screen) {
+    setTimeout(function () { lunaSend(SS_TURNOFF, {}, function (p) { dbg('party screen off ' + JSON.stringify(p)); }); }, 5000);
+  }
+}
+
+function setParty(change) {
+  state.party[change.key] = change.value;
+  savePersist();
+  // The other settings only change what the visualizer draws.
+  if (change.key === 'enabled') { syncPartyFeed(); syncPowerOffHold(); }
+  if (change.key === 'enabled' || (change.key === 'screen' && partySettings().enabled)) { applyParty(); }
+  writePartyState();
+  pushStatus();
 }
 
 /* ---------------------------------------------------------- TV volume mode */
@@ -463,7 +557,7 @@ function lunaSend(uri, params, cb, tries) {
 }
 
 function syncPowerOffHold() {
-  holdPowerOff(state.visualizerScreensaver || state.status === 'playing' || state.status === 'buffering');
+  holdPowerOff(partySettings().enabled || state.visualizerScreensaver || state.status === 'playing' || state.status === 'buffering');
 }
 
 function holdPowerOff(hold) {
@@ -499,7 +593,7 @@ var NO_SIGNAL_MS = 15 * 60000, NO_SIGNAL_POLL_MS = 30000;
 var noSignalSince = null;
 
 setInterval(function () {
-  if (!state.visualizerScreensaver) { noSignalSince = null; return; }
+  if (!state.visualizerScreensaver || partySettings().enabled) { noSignalSince = null; return; }
   lunaSend(VIDEO_STATUS, {}, function (p) {
     if (!util.noSignal(p)) { noSignalSince = null; return; }
     if (noSignalSince === null) { noSignalSince = Date.now(); }
@@ -534,7 +628,7 @@ function socTemperature() {
 function onOff(v) { return v ? 'ON' : 'OFF'; }
 
 function bridgeValues() {
-  return {
+  return Object.assign(party.values(partySettings()), {
     screen: onOff(!screenOff),
     visualizer_screensaver: onOff(state.visualizerScreensaver),
     tv_volume: onOff(state.tvVolume),
@@ -544,12 +638,15 @@ function bridgeValues() {
     ma_server: state.server || '',
     ma_username: state.username || '',
     player_name: state.playerName
-  };
+  });
 }
 
 function bridgeCommand(key, payload) {
   var on = payload === 'ON';
-  if (key === 'screen') {
+  var change = party.command(key, payload);
+  if (change) {
+    setParty(change);
+  } else if (key === 'screen') {
     lunaSend(on ? SS_TURNON : SS_TURNOFF, {}, function (p) { dbg('mqtt screen ' + payload + ' ' + JSON.stringify(p)); });
   } else if (key === 'visualizer_screensaver') {
     setVisualizerScreensaver(on);
@@ -771,6 +868,7 @@ function savePersist() {
     visualizerScreensaver: state.visualizerScreensaver,
     tvVolume: state.tvVolume,
     mqtt: state.mqtt,
+    party: state.party,
     noSignalAutoOff: savedPowerOff.noSignalAutoOff,
     autoOff15Min: savedPowerOff.autoOff15Min,
     configPin: state.configPin
@@ -795,6 +893,7 @@ function applyConfig(p) {
   savePersist();   // survive app reinstall / reboot
   clearReconnect(); // a fresh user-initiated config resets the backoff
   connect();
+  syncPartyFeed(); // the server or login may have changed
   return snapshot();
 }
 
@@ -964,6 +1063,7 @@ setInterval(function () {
     if (saved.configPin) { state.configPin = String(saved.configPin); }
     state.server = saved.server || null;
     state.mqtt = saved.mqtt || null;
+    state.party = saved.party || {};
     POWER_OFF_KEYS.forEach(function (k) { if (saved[k]) { savedPowerOff[k] = saved[k]; } });
     state.username = saved.username || null;
     state.password = saved.password || null;
@@ -976,6 +1076,7 @@ setInterval(function () {
   // Honor the boot-autostart flag (registers/cancels the boot activity).
   if (state.bootOnStart) { createBootActivity(); } else { removeBootActivity(); }
   if (state.server) { connect(); }
+  syncPartyFeed();
   syncPowerOffHold();
   startBridge();
 })();

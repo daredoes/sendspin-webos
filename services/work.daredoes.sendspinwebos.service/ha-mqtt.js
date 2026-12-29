@@ -10,6 +10,12 @@ var ENTITIES = [
   { component: 'switch', key: 'screen', name: 'Screen', icon: 'mdi:television' },
   { component: 'switch', key: 'visualizer_screensaver', name: 'Visualizer screensaver', icon: 'mdi:sine-wave' },
   { component: 'switch', key: 'tv_volume', name: 'Link music volume to TV volume', icon: 'mdi:volume-source' },
+  { component: 'switch', key: 'party_mode', name: 'Party mode', icon: 'mdi:party-popper' },
+  { component: 'switch', key: 'party_screen', name: 'Party screen', icon: 'mdi:television-shimmer' },
+  { component: 'switch', key: 'party_qr', name: 'Party QR code', icon: 'mdi:qrcode' },
+  { component: 'switch', key: 'party_toasts', name: 'Party song toasts', icon: 'mdi:message-badge' },
+  { component: 'switch', key: 'party_remote', name: 'Party remote keys', icon: 'mdi:remote-tv' },
+  { component: 'select', key: 'party_presets', name: 'Party visuals', icon: 'mdi:palette', options: ['all', 'favorites'] },
   { component: 'button', key: 'visualizer', name: 'Visualizer', icon: 'mdi:sine-wave' },
   { component: 'button', key: 'screensaver', name: 'Screensaver', icon: 'mdi:power-sleep' },
   { component: 'sensor', key: 'app', name: 'Foreground app', icon: 'mdi:application' },
@@ -29,7 +35,7 @@ function discovery(mac, name, version) {
   var device = { identifiers: [node], connections: [['mac', mac]], name: name, manufacturer: 'LG', sw_version: version };
   return ENTITIES.map(function (e) {
     var config = { name: e.name, unique_id: node + '_' + e.key, availability_topic: base + '/availability', device: device };
-    ['icon', 'device_class', 'unit_of_measurement', 'entity_category', 'mode'].forEach(function (k) { if (e[k]) { config[k] = e[k]; } });
+    ['icon', 'device_class', 'unit_of_measurement', 'entity_category', 'mode', 'options'].forEach(function (k) { if (e[k]) { config[k] = e[k]; } });
     if (e.component !== 'button' && !e.writeOnly) { config.state_topic = base + '/' + e.key; }
     if (e.component !== 'sensor') { config.command_topic = base + '/' + e.key + '/set'; }
     return { topic: 'homeassistant/' + e.component + '/' + node + '/' + e.key + '/config', payload: JSON.stringify(config) };

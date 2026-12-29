@@ -7,7 +7,7 @@
     "package": "./package-ipk.sh",
     "deploy": "./scripts/deploy-tv.sh",
     "uninstall": "./scripts/uninstall-tv.sh",
-    "lint": "eslint --no-eslintrc -c .eslintrc.json \"services/work.daredoes.sendspinwebos.service/service.js\" \"services/work.daredoes.sendspinwebos.service/config-http.js\" \"services/work.daredoes.sendspinwebos.service/gst-sink.js\" \"services/work.daredoes.sendspinwebos.service/ma-login.js\" \"services/work.daredoes.sendspinwebos.service/mdns-discover.js\" \"services/work.daredoes.sendspinwebos.service/node-env.js\" \"services/work.daredoes.sendspinwebos.service/persist.js\" \"services/work.daredoes.sendspinwebos.service/util.js\" \"services/work.daredoes.sendspinwebos.service/mqtt.js\" \"services/work.daredoes.sendspinwebos.service/ha-mqtt.js\"",
+    "lint": "eslint --no-eslintrc -c .eslintrc.json \"services/work.daredoes.sendspinwebos.service/service.js\" \"services/work.daredoes.sendspinwebos.service/config-http.js\" \"services/work.daredoes.sendspinwebos.service/gst-sink.js\" \"services/work.daredoes.sendspinwebos.service/ma-login.js\" \"services/work.daredoes.sendspinwebos.service/mdns-discover.js\" \"services/work.daredoes.sendspinwebos.service/node-env.js\" \"services/work.daredoes.sendspinwebos.service/persist.js\" \"services/work.daredoes.sendspinwebos.service/util.js\" \"services/work.daredoes.sendspinwebos.service/mqtt.js\" \"services/work.daredoes.sendspinwebos.service/ha-mqtt.js\" \"services/work.daredoes.sendspinwebos.service/party.js\" \"services/work.daredoes.sendspinwebos.service/party-feed.js\"",
     "test": "node --test test/*.test.js",
     "check:ids": "./scripts/check-ids.sh",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
