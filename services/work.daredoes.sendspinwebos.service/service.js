@@ -239,6 +239,9 @@ function freezeHiddenVisualizer() {
   signalVisualizer(screenOff && foregroundAppId === VISUALIZER_ID ? 'SIGSTOP' : 'SIGCONT');
 }
 
+var HYPERHDR_START = 'luna://org.webosbrew.hyperhdr.loader.service/start';
+var powerState = null;
+
 function startForegroundWatch() {
   try {
     var sub = service.subscribe('luna://com.webos.applicationManager/getForegroundAppInfo', { subscribe: true });
@@ -263,6 +266,11 @@ function startForegroundWatch() {
       var st = m && m.payload && m.payload.state;
       dbg('power ' + JSON.stringify(m && m.payload));
       if (!st) { return; }
+      if (st === 'Active' && powerState !== 'Active') {
+        // Starts HyperHDR if it is not running; fails harmlessly without it installed.
+        lunaSend(HYPERHDR_START, {}, function (p) { dbg('hyperhdr start ' + JSON.stringify(p)); });
+      }
+      powerState = st;
       screenOff = st === 'Screen Off';
       if (bridge) { bridge.update(); }
       freezeHiddenVisualizer();
